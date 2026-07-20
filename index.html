@@ -1,0 +1,1814 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La Braza Dorada | Tarjeta Digital (Demo)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+
+<!-- Firebase (opcional) — habilita que el negocio edite precios/productos y todos los visitantes vean el cambio en vivo. Si no se configura FIREBASE_CONFIG más abajo, la tarjeta funciona igual en "modo demo" (los cambios del panel se guardan solo en ese navegador). Ver ADMIN-SETUP.md -->
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+
+<style>
+  :root{
+    --brand:#f5a524; --brand-dark:#c2610a;
+    --bg:#141416; --surface:#1c1c1f; --surface-2:#242428; --border:#2c2c30;
+    --text:#f4f4f5; --muted:#9a9aa2;
+  }
+  body{ font-family:'Poppins',sans-serif; }
+  .font-display{ font-family:'Fredoka',sans-serif; }
+  .fade-in{ animation:fadeIn .6s ease-in-out; }
+  @keyframes fadeIn{ from{opacity:0;transform:translateY(16px);} to{opacity:1;transform:translateY(0);} }
+  .modal-scroll{ max-height:82vh; overflow-y:auto; }
+  .glass{ background:rgba(20,20,23,.94); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:var(--text); }
+  ::-webkit-scrollbar{ width:6px; }
+  ::-webkit-scrollbar-thumb{ background:var(--brand); border-radius:10px; }
+
+  .brand-grad{ background:linear-gradient(135deg, var(--brand), var(--brand-dark)); }
+  .brand-bg{ background:var(--brand); }
+  .brand-text{ color:var(--brand); }
+  .brand-border{ border-color:var(--brand); }
+  .surface{ background:var(--surface); border:1px solid var(--border); }
+  .muted{ color:var(--muted); }
+  .icon-circle{ box-shadow:0 2px 8px rgba(0,0,0,.35); transition:.2s ease; }
+  .icon-circle:hover{ transform:translateY(-3px); }
+  .dt-active, .pay-active{ outline:2px solid var(--brand); outline-offset:-1px; }
+
+  .admin-field label{ font-size:11px; font-weight:600; color:#6b7280; display:block; margin-bottom:4px; }
+  .admin-field input, .admin-field textarea, .admin-field select{
+    width:100%; border:1px solid #e5e7eb; border-radius:.75rem; padding:.5rem .75rem; font-size:13px;
+  }
+  .admin-field input:focus, .admin-field textarea:focus, .admin-field select:focus{ outline:2px solid var(--brand); }
+  #admin-modal input, #admin-modal textarea, #admin-modal select,
+  #admin-login-modal input, #admin-login-modal select{ color:#111827; }
+  .admin-section-title{ font-size:12px; text-transform:uppercase; letter-spacing:.05em; font-weight:700; color:var(--brand-dark); margin:1.25rem 0 .5rem; }
+  .day-toggle{ font-size:11px; font-weight:600; padding:.4rem 0; border-radius:.6rem; border:1px solid #e5e7eb; text-align:center; cursor:pointer; color:#6b7280; }
+  .day-toggle.off{ background:#fee2e2; color:#b91c1c; border-color:#fecaca; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-amber-100 to-yellow-50 flex justify-center sm:items-center min-h-screen sm:p-4">
+
+<div class="w-full sm:max-w-sm sm:rounded-3xl sm:shadow-xl overflow-hidden fade-in relative min-h-screen sm:min-h-0 flex flex-col" style="background:var(--bg); color:var(--text);">
+
+  <!-- ============ MODO DEMO (banner, se oculta si Firebase está activo) ============ -->
+  <div id="demo-banner" class="hidden brand-bg text-white text-[11px] text-center py-1.5 px-3 leading-tight">
+    Modo demostración: los cambios del panel se guardan solo en este navegador. Ver <b>ADMIN-SETUP.md</b> para activar el guardado en la nube.
+  </div>
+
+  <button onclick="openModal('install-modal')" title="Instalar tarjeta" class="absolute top-4 left-4 z-20 text-white bg-black/40 p-2 rounded-full hover:bg-black/60 transition">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg>
+  </button>
+
+  <!-- ============ PORTADA (foto + logo + bienvenida) ============ -->
+  <div class="relative min-h-[420px] bg-cover bg-center flex flex-col" id="hero">
+    <div id="hero-pattern" class="absolute inset-0 opacity-20 text-7xl flex flex-wrap gap-4 p-2 select-none" style="background:var(--surface);">🌵🍔🌶️🌮🥙🌵🍔🌶️</div>
+    <div class="absolute inset-0" style="background:linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,.8) 65%, var(--bg) 100%);"></div>
+
+    <div id="rating-chip" onclick="sendFeedback()" class="absolute top-4 right-4 z-20 text-right cursor-pointer"></div>
+
+    <div class="relative z-10 flex flex-col items-center pt-10 px-6 text-center">
+      <img id="rlogo" class="hidden h-24 object-contain mb-3" alt="Logo">
+      <div id="rlogo-fallback" class="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl mb-3 surface">🍔</div>
+      <h1 class="text-xl font-semibold text-white">¡Bienvenido a</h1>
+      <h1 id="rwelcome2" class="text-3xl font-display font-extrabold brand-text leading-tight"></h1>
+      <p id="rherodesc" class="text-sm mt-3 max-w-xs" style="color:rgba(255,255,255,.85);"></p>
+      <div id="hero-status-pills" class="flex gap-3 mt-4 cursor-pointer" onclick="openModal('hours-modal')"></div>
+    </div>
+  </div>
+
+  <!-- ============ ¿CÓMO DESEAS TU PEDIDO? ============ -->
+  <div class="px-6 pt-6 text-center">
+    <div class="flex items-center gap-3">
+      <div class="flex-1 h-px" style="background:var(--border);"></div>
+      <h2 class="font-display font-bold text-lg">¿Cómo deseas tu pedido?</h2>
+      <div class="flex-1 h-px" style="background:var(--border);"></div>
+    </div>
+    <p class="text-xs muted mt-1">Selecciona una opción para comenzar</p>
+  </div>
+
+  <!-- ============ PROMO DEL DÍA ============ -->
+  <div class="px-6 mt-3">
+    <div id="promo-banner" class="hidden"></div>
+  </div>
+
+  <div class="grid grid-cols-2 gap-3 px-6 mt-3">
+    <button onclick="startOrder('delivery')" class="rounded-2xl overflow-hidden text-center surface">
+      <div id="home-delivery-content" class="p-4">
+        <div class="text-4xl mb-1">🛵</div>
+        <div class="font-bold text-sm">Domicilio</div>
+        <div class="text-[11px] mt-1 muted">Lo llevamos hasta tu casa</div>
+      </div>
+    </button>
+    <button onclick="startOrder('pickup')" class="rounded-2xl overflow-hidden text-center surface">
+      <div id="home-pickup-content" class="p-4">
+        <div class="text-4xl mb-1">🥡</div>
+        <div class="font-bold text-sm">Para retirar</div>
+        <div class="text-[11px] mt-1 muted">Pasas a retirarlo tú</div>
+      </div>
+    </button>
+  </div>
+
+  <div class="px-6 mt-3">
+    <button onclick="startOrder('dinein')" class="w-full rounded-2xl overflow-hidden text-center surface">
+      <div id="home-dinein-content" class="p-4">
+        <div class="text-4xl mb-1">🍽️</div>
+        <div class="font-bold text-sm">Para Comer Aquí</div>
+        <div class="text-[11px] mt-1 muted">Pide desde casa y te esperamos</div>
+      </div>
+    </button>
+  </div>
+
+  <!-- ============ ICONOS RÁPIDOS ============ -->
+  <div class="flex justify-center gap-10 mt-5 px-6 text-center">
+    <a id="maps-link" href="#" target="_blank" class="flex flex-col items-center">
+      <div id="maps-icon" class="icon-circle w-14 h-14 rounded-full flex items-center justify-center text-2xl text-white overflow-hidden" style="background:#ef4444;">📍</div>
+      <span class="text-[11px] font-medium mt-1.5">Ubicación</span>
+    </a>
+    <a id="ig-link" href="#" target="_blank" class="flex flex-col items-center">
+      <div id="ig-icon" class="icon-circle w-14 h-14 rounded-full flex items-center justify-center text-2xl text-white overflow-hidden" style="background:linear-gradient(135deg,#f9ce34,#ee2a7b,#6228d7);">📷</div>
+      <span class="text-[11px] font-medium mt-1.5">Instagram</span>
+    </a>
+  </div>
+
+  <!-- ============ ICONOS SECUNDARIOS ============ -->
+  <div class="flex justify-center gap-8 mt-6 px-6">
+    <button onclick="downloadVCard()" class="flex flex-col items-center muted hover:text-white transition">
+      <span class="text-xl">💾</span>
+      <span class="text-[10px] font-medium mt-1">Guardar</span>
+    </button>
+    <button onclick="sendFeedback()" class="flex flex-col items-center muted hover:text-white transition">
+      <span class="text-xl">💬</span>
+      <span class="text-[10px] font-medium mt-1">Opinión</span>
+    </button>
+    <button onclick="openShareModal()" class="flex flex-col items-center muted hover:text-white transition">
+      <span class="text-xl">🔗</span>
+      <span class="text-[10px] font-medium mt-1">Compartir</span>
+    </button>
+  </div>
+
+  <div class="mt-auto text-center pt-6 pb-6 space-y-1.5">
+    <button onclick="openAdminEntry()" class="text-[11px] muted hover:text-white transition">⚙️ Panel del negocio</button>
+    <p id="footer-credit" class="text-[11px] muted"></p>
+  </div>
+</div>
+
+<!-- ============ MODAL: MENÚ Y CARRITO ============ -->
+<div id="menu-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-30">
+  <div class="glass w-full sm:max-w-sm sm:rounded-3xl rounded-t-3xl modal-scroll relative">
+    <div class="sticky top-0 glass flex items-center justify-between px-5 py-4" style="border-bottom:1px solid var(--border);">
+      <h2 class="font-bold">Carta</h2>
+      <button onclick="closeModal('menu-modal')" class="muted hover:text-red-400 text-xl">✕</button>
+    </div>
+
+    <div class="flex gap-2 px-5 pt-4 overflow-x-auto" id="menu-tabs"></div>
+    <div class="px-5 pb-4" id="menu-list"></div>
+  </div>
+</div>
+
+<!-- ============ MODAL: CARRITO / CHECKOUT ============ -->
+<div id="cart-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-40">
+  <div class="glass w-full sm:max-w-sm sm:rounded-3xl rounded-t-3xl modal-scroll relative p-5">
+    <button onclick="closeModal('cart-modal')" class="absolute top-4 right-4 muted hover:text-red-400 text-xl">✕</button>
+    <h2 class="font-bold mb-3">Tu pedido</h2>
+
+    <div id="cart-empty" class="text-center text-sm muted py-8">Tu carrito está vacío</div>
+
+    <div id="cart-body" class="hidden">
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <button id="dt-delivery" onclick="selectDeliveryType('delivery')" class="rounded-2xl overflow-hidden text-center surface">
+          <div id="cart-delivery-content" class="p-4">
+            <div class="text-4xl mb-1">🛵</div>
+            <div class="font-bold text-sm">Domicilio</div>
+            <div class="text-[11px] mt-1 muted">Lo llevamos hasta tu casa</div>
+          </div>
+        </button>
+        <button id="dt-pickup" onclick="selectDeliveryType('pickup')" class="rounded-2xl overflow-hidden text-center surface">
+          <div id="cart-pickup-content" class="p-4">
+            <div class="text-4xl mb-1">🥡</div>
+            <div class="font-bold text-sm">Para retirar</div>
+            <div class="text-[11px] mt-1 muted">Pasas a retirarlo tú</div>
+          </div>
+        </button>
+      </div>
+      <button id="dt-dinein" onclick="selectDeliveryType('dinein')" class="w-full rounded-2xl overflow-hidden text-center surface mb-4">
+        <div id="cart-dinein-content" class="p-4">
+          <div class="text-4xl mb-1">🍽️</div>
+          <div class="font-bold text-sm">Para Comer Aquí</div>
+          <div class="text-[11px] mt-1 muted">Pide desde casa y te esperamos</div>
+        </div>
+      </button>
+
+      <button onclick="closeModal('cart-modal')" class="w-full text-sm font-bold brand-text border-2 brand-border rounded-2xl py-2.5 mb-4 flex items-center justify-center gap-2">← Seguir agregando productos</button>
+
+      <div class="text-xs font-semibold muted mb-1 uppercase tracking-wide">Mi pedido</div>
+      <div id="cart-lines" class="mb-3"></div>
+
+      <div id="cf-dinein-note" class="mb-3 text-xs rounded-xl p-3 leading-relaxed surface brand-text">
+        🪑 No manejamos reservas de mesa: al llegar, si no hay una libre, debes esperar a que se desocupe.
+      </div>
+
+      <div id="cf-dinein-time-wrap" class="mb-3">
+        <label class="text-xs font-semibold muted block mb-1">¿A qué hora quieres que esté lista tu comida?</label>
+        <select id="cf-dinein-time" class="w-full rounded-xl px-3 py-2 text-sm surface" style="color:var(--text);">
+          <option value="">Selecciona una hora</option>
+          <option value="7:00 pm">7:00 pm</option>
+          <option value="7:30 pm">7:30 pm</option>
+          <option value="8:00 pm">8:00 pm</option>
+          <option value="8:30 pm">8:30 pm</option>
+          <option value="9:00 pm">9:00 pm</option>
+          <option value="9:30 pm">9:30 pm</option>
+        </select>
+      </div>
+
+      <div id="cf-zone-wrap" class="mb-3">
+        <label class="text-xs font-semibold muted block mb-1">Zona de entrega</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="zone-pueblo" onclick="selectDeliveryZone('pueblo')" class="rounded-xl py-2.5 text-xs font-semibold surface"></button>
+          <button type="button" id="zone-urbana" onclick="selectDeliveryZone('urbana')" class="rounded-xl py-2.5 text-xs font-semibold surface"></button>
+        </div>
+      </div>
+
+      <div id="cf-address-wrap" class="mb-3">
+        <label class="text-xs font-semibold muted block mb-1">Dirección de entrega</label>
+        <textarea id="cf-address" rows="2" placeholder="Barrio, punto de referencia cercano, características de la casa (color y pisos)" class="w-full rounded-xl px-3 py-2 text-sm surface resize-none" style="color:var(--text);"></textarea>
+        <button type="button" onclick="shareLocation()" id="cf-location-btn" class="w-full text-sm font-bold brand-text border-2 brand-border rounded-2xl py-2.5 mt-2">📍 Compartir mi ubicación exacta (opcional)</button>
+        <p class="text-[11px] muted mt-1.5 leading-relaxed">Ayuda al domiciliario a llegar directo a tu casa. También puedes enviarnos una foto de la fachada por este mismo chat de WhatsApp.</p>
+      </div>
+
+      <div class="mb-3">
+        <label class="text-xs font-semibold muted block mb-1">Nombres/Apellidos</label>
+        <input id="cf-name" type="text" placeholder="Ej. María Fernanda Rodríguez Gómez" class="w-full rounded-xl px-3 py-2 text-sm surface" style="color:var(--text);">
+      </div>
+
+      <div class="mb-3">
+        <label class="text-xs font-semibold muted block mb-1">Tu teléfono</label>
+        <input id="cf-phone" type="tel" placeholder="Ej. 300 123 4567" class="w-full rounded-xl px-3 py-2 text-sm surface" style="color:var(--text);">
+      </div>
+
+      <div class="text-xs font-semibold muted mb-1 uppercase tracking-wide">Métodos de pago</div>
+      <div id="cf-payment-grid" class="grid grid-cols-3 gap-2 mb-4"></div>
+      <div id="cf-payment-note" class="hidden text-xs rounded-xl p-3 leading-relaxed mb-3 surface muted"></div>
+      <div id="cf-cash-change-wrap" class="hidden mb-3">
+        <label class="text-xs font-semibold muted block mb-1">¿Con qué billete vas a pagar? (para saber cuánto vuelto llevar)</label>
+        <input id="cf-cash-change" type="text" placeholder="Ej. Pago con un billete de $50.000" class="w-full rounded-xl px-3 py-2 text-sm surface" style="color:var(--text);">
+      </div>
+
+      <div class="text-sm space-y-1 mb-4">
+        <div class="flex justify-between"><span class="muted">Subtotal</span><span id="cart-subtotal">$0</span></div>
+        <div id="cart-packaging-row" class="flex justify-between"><span id="cart-packaging-label" class="muted">Empaque</span><span id="cart-packaging">$0</span></div>
+        <div class="flex justify-between"><span class="muted">Domicilio</span><span id="cart-delivery">$0</span></div>
+        <div class="flex justify-between font-bold text-base pt-2 mt-1" style="border-top:1px solid var(--border);"><span>Total</span><span id="cart-total">$0</span></div>
+      </div>
+
+      <button id="cf-send-btn" onclick="sendOrderToWhatsApp()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold rounded-2xl py-3.5 flex items-center justify-center gap-2 transition">
+        ✅ Enviar pedido por WhatsApp
+      </button>
+    </div>
+
+    <div id="cart-sent" class="hidden text-center py-10">
+      <div class="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4" style="background:rgba(34,197,94,.15); border:2px solid #22c55e;">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+      </div>
+      <div class="font-display font-bold text-lg">¡Pedido enviado!</div>
+      <p class="text-xs muted mt-1">Te escribimos por WhatsApp para confirmar tu pedido.</p>
+      <a id="cart-sent-wa-link" href="#" target="_blank" class="mt-4 w-full bg-green-500 hover:bg-green-600 text-white font-bold rounded-2xl py-3 flex items-center justify-center gap-2">📲 Si no se abrió solo, toca aquí para enviarlo por WhatsApp</a>
+      <button onclick="closeModal('cart-modal')" class="mt-3 w-full brand-grad text-white font-bold rounded-2xl py-3">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: HORARIO ============ -->
+<div id="hours-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-30">
+  <div class="glass w-full sm:max-w-sm sm:rounded-3xl rounded-t-3xl relative p-6">
+    <button onclick="closeModal('hours-modal')" class="absolute top-4 right-4 muted hover:text-red-400 text-xl">✕</button>
+    <h2 class="font-bold mb-4">🕒 Horario de atención</h2>
+    <div id="hours-list" class="space-y-2 text-sm"></div>
+    <p id="rlocation" class="text-xs muted mt-4"></p>
+  </div>
+</div>
+
+<!-- ============ MODAL: COMPARTIR / QR ============ -->
+<div id="share-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-30">
+  <div class="glass w-full sm:max-w-sm sm:rounded-3xl rounded-t-3xl relative p-6 text-center">
+    <button onclick="closeModal('share-modal')" class="absolute top-4 right-4 muted hover:text-red-400 text-xl">✕</button>
+    <h2 class="font-bold mb-4">🔗 Comparte esta tarjeta</h2>
+    <img id="qr-img" class="mx-auto rounded-xl border border-white/10" width="180" height="180" alt="Código QR">
+    <p class="text-xs muted mt-3">El QR apunta al link donde esté publicada esta página.</p>
+    <button onclick="copyLink()" class="mt-4 w-full surface hover:opacity-80 rounded-xl py-2.5 text-sm font-semibold">Copiar link</button>
+  </div>
+</div>
+
+<!-- ============ MODAL: INSTALAR ============ -->
+<div id="install-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-30">
+  <div class="glass w-full sm:max-w-sm sm:rounded-3xl rounded-t-3xl relative p-6">
+    <button onclick="closeModal('install-modal')" class="absolute top-4 right-4 muted hover:text-red-400 text-xl">✕</button>
+    <h2 class="font-bold mb-4">📲 Instalar esta tarjeta</h2>
+    <p class="text-sm muted mb-3"><b class="text-white">En iPhone (Safari):</b> toca el ícono de compartir <span class="font-mono">⬆️</span> y elige "Agregar a pantalla de inicio".</p>
+    <p class="text-sm muted"><b class="text-white">En Android (Chrome):</b> toca los tres puntos ⋮ arriba a la derecha y elige "Agregar a pantalla de inicio".</p>
+  </div>
+</div>
+
+<!-- ============ MODAL: LOGIN ADMIN ============ -->
+<div id="admin-login-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-40">
+  <div class="glass w-full sm:max-w-sm sm:rounded-3xl rounded-t-3xl relative p-6">
+    <button onclick="closeModal('admin-login-modal')" class="absolute top-4 right-4 muted hover:text-red-400 text-xl">✕</button>
+    <h2 class="font-bold mb-1">⚙️ Panel del negocio</h2>
+    <p class="text-xs muted mb-4">Solo para el dueño del restaurante. Aquí puedes editar precios, agregar productos y actualizar los datos de tu tarjeta.</p>
+
+    <div id="admin-login-cloud" class="space-y-3 hidden">
+      <div class="admin-field"><label>Correo</label><input id="adm-login-email" type="email" placeholder="tucorreo@negocio.com"></div>
+      <div class="admin-field"><label>Contraseña</label><input id="adm-login-pass" type="password" placeholder="••••••••"></div>
+    </div>
+    <div id="admin-login-local" class="space-y-3 hidden">
+      <div class="admin-field"><label>PIN de administrador</label><input id="adm-login-pin" type="password" inputmode="numeric" placeholder="Ej. 1234"></div>
+    </div>
+    <p id="admin-login-error" class="text-xs text-red-400 mt-2 h-4"></p>
+    <button onclick="adminLogin()" class="w-full brand-grad text-white font-bold rounded-2xl py-3 mt-2">Ingresar</button>
+  </div>
+</div>
+
+<!-- ============ MODAL: PANEL ADMIN ============ -->
+<div id="admin-modal" class="fixed inset-0 bg-black/60 hidden items-end sm:items-center justify-center z-40">
+  <div class="glass w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl modal-scroll relative">
+    <div class="sticky top-0 glass flex items-center justify-between px-5 py-4 z-10" style="border-bottom:1px solid var(--border);">
+      <h2 class="font-bold">⚙️ Panel del negocio</h2>
+      <div class="flex items-center gap-3">
+        <button onclick="adminLogout()" class="text-xs font-semibold muted hover:text-red-400">Salir</button>
+        <button onclick="closeModal('admin-modal')" class="muted hover:text-red-400 text-xl">✕</button>
+      </div>
+    </div>
+
+    <div class="px-5 pb-28">
+      <p id="admin-msg" class="text-xs mt-3 h-4"></p>
+
+      <div class="admin-section-title">Información del negocio</div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="admin-field col-span-2"><label>Nombre del negocio</label><input id="adm-name"></div>
+        <div class="admin-field col-span-2"><label>Frase / especialidad (para tarjeta de contacto)</label><input id="adm-tagline"></div>
+        <div class="admin-field col-span-2"><label>Texto de bienvenida (bajo el nombre, en la portada)</label><input id="adm-hero-desc"></div>
+        <div class="admin-field"><label>Color de marca</label><input id="adm-color" type="color"></div>
+        <div class="admin-field"><label>Emoji del logo</label><input id="adm-avatar-emoji" maxlength="4"></div>
+        <div class="admin-field col-span-2"><label>Foto de logo (URL, opcional)</label><input id="adm-avatar-image" placeholder="https://..."></div>
+        <div class="admin-field col-span-2"><label>Foto principal / hero (URL)</label><input id="adm-hero-image" placeholder="https://..."></div>
+        <div class="admin-field col-span-2"><label>Foto tarjeta "Domicilio" (URL, opcional)</label><input id="adm-delivery-card-image" placeholder="https://..."></div>
+        <div class="admin-field col-span-2"><label>Foto tarjeta "Para retirar" (URL, opcional)</label><input id="adm-pickup-card-image" placeholder="https://..."></div>
+        <div class="admin-field col-span-2"><label>Foto tarjeta "Para Comer Aquí" (URL, opcional)</label><input id="adm-dinein-card-image" placeholder="https://..."></div>
+        <div class="admin-field col-span-2"><label>Teléfono (con indicativo, ej. +573001234567)</label><input id="adm-phone"></div>
+        <div class="admin-field col-span-2"><label>WhatsApp (solo números, ej. 573001234567)</label><input id="adm-whatsapp"></div>
+        <div class="admin-field col-span-2"><label>Dirección / ubicación</label><input id="adm-address"></div>
+        <div class="admin-field col-span-2"><label>Foto ícono de Ubicación (URL, opcional)</label><input id="adm-maps-icon" placeholder="https://..."></div>
+        <div class="admin-field col-span-2"><label>Instagram (link completo)</label><input id="adm-instagram"></div>
+        <div class="admin-field col-span-2"><label>Foto ícono de Instagram (URL, opcional)</label><input id="adm-ig-icon" placeholder="https://..."></div>
+        <div class="admin-field"><label>Domicilio (zona rural)</label><input id="adm-delivery-town" type="number" min="0" step="500"></div>
+        <div class="admin-field"><label>Domicilio (zona urbana)</label><input id="adm-delivery-urban" type="number" min="0" step="500"></div>
+        <div class="admin-field"><label>Símbolo de moneda</label><input id="adm-currency"></div>
+        <div class="admin-field"><label>Cobro de caja/empaque (por unidad)</label><input id="adm-packaging-fee" type="number" min="0" step="100"></div>
+        <div class="admin-field"><label>Nombre de ese cobro</label><input id="adm-packaging-label" placeholder="Ej. Caja para llevar"></div>
+        <div class="admin-field"><label>Calificación (ej. 4.9)</label><input id="adm-rating-score" placeholder="4.9"></div>
+        <div class="admin-field"><label>Número de opiniones</label><input id="adm-rating-count" type="number" min="0"></div>
+      </div>
+
+      <div class="admin-section-title">Horario de hoy (para el aviso "Abierto/Cerrado")</div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="admin-field"><label>Abre a las</label><input id="adm-sched-open" type="time"></div>
+        <div class="admin-field"><label>Cierra a las</label><input id="adm-sched-close" type="time"></div>
+      </div>
+      <div class="grid grid-cols-7 gap-1 mt-2" id="adm-closed-days"></div>
+      <p class="text-[11px] text-gray-400 mt-1">Marca los días que permanecen cerrados todo el día.</p>
+
+      <div class="admin-section-title">Horario detallado (texto libre, para el listado completo)</div>
+      <div id="adm-hours-list" class="space-y-2"></div>
+      <button onclick="admAddHour()" class="mt-2 text-xs font-semibold brand-text">+ Agregar horario</button>
+
+      <div class="admin-section-title">Promo del día (opcional)</div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="admin-field col-span-2 flex items-center gap-2" style="display:flex;">
+          <input id="adm-promo-enabled" type="checkbox" style="width:auto;">
+          <label style="margin:0;">Mostrar banner de promo</label>
+        </div>
+        <div class="admin-field col-span-2"><label>Título (no hace falta si usas "foto completa")</label><input id="adm-promo-title" placeholder="Ej. Combo Clásico"></div>
+        <div class="admin-field col-span-2"><label>Descripción (opcional)</label><input id="adm-promo-desc" placeholder="Ej. Hamburguesa + Papas + Bebida"></div>
+        <div class="admin-field"><label>Precio (opcional, déjalo en 0 para no mostrarlo)</label><input id="adm-promo-price" type="number" min="0" step="500"></div>
+        <div class="admin-field"><label>Foto (URL, opcional)</label><input id="adm-promo-image" placeholder="https://..."></div>
+        <div class="admin-field col-span-2 flex items-center gap-2" style="display:flex;">
+          <input id="adm-promo-fullimage" type="checkbox" style="width:auto;">
+          <label style="margin:0;">La foto ya incluye el texto (ocupar todo el banner, sin superponer título/precio)</label>
+        </div>
+      </div>
+
+      <div class="admin-section-title">Métodos de pago</div>
+      <div id="adm-payments-list" class="space-y-2"></div>
+      <button onclick="admAddPayment()" class="mt-2 text-xs font-semibold brand-text">+ Agregar método de pago</button>
+
+      <div class="admin-section-title">Menú — categorías y productos</div>
+      <div class="admin-field mb-3"><label>Foto banner "Opción Infantil" (URL, opcional)</label><input id="adm-kids-banner" placeholder="https://..."></div>
+      <div class="admin-field mb-3">
+        <label>Disponibilidad de acompañamiento (Alitas)</label>
+        <div class="flex gap-4 mt-1">
+          <label class="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+            <input id="adm-side-crunch" type="checkbox" style="width:auto;"> 🍟 Papas Crunch disponible
+          </label>
+          <label class="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+            <input id="adm-side-amarillas" type="checkbox" style="width:auto;"> 🍟 Papas Amarillas disponible
+          </label>
+        </div>
+        <p class="text-[11px] text-gray-400 mt-1">Si desmarcas una, el cliente no podrá elegirla al pedir Alitas hasta que la vuelvas a marcar.</p>
+      </div>
+      <div id="adm-menu-list" class="space-y-4"></div>
+      <div class="flex gap-2 mt-3">
+        <input id="adm-new-cat" placeholder="Nombre de la nueva categoría (ej. Bebidas)" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm">
+        <button onclick="admAddCategory()" class="brand-bg text-white text-xs font-bold px-4 rounded-xl">+ Categoría</button>
+      </div>
+
+      <div class="admin-section-title">Ficha creada por (opcional)</div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="admin-field col-span-2"><label>Nombre de tu agencia / marca</label><input id="adm-agency-name" placeholder="Ej. Tarjetas Digitales"></div>
+        <div class="admin-field col-span-2"><label>Link de contacto de tu agencia</label><input id="adm-agency-url" placeholder="https://wa.me/..."></div>
+        <div class="admin-field col-span-2" id="adm-pin-wrap"><label>PIN de administrador (modo demo)</label><input id="adm-pin" inputmode="numeric"></div>
+      </div>
+
+      <div id="adm-reset-wrap" class="hidden">
+        <div class="admin-section-title">Modo demo</div>
+        <p class="text-[11px] text-gray-500 mb-2">Si este dispositivo quedó con una versión vieja guardada y no se actualiza con los últimos cambios de la plantilla, usa esto para reiniciarlo a los valores más recientes (perderás lo que hayas editado desde aquí).</p>
+        <button onclick="admFactoryReset()" class="text-xs font-semibold text-red-500">🗑️ Restablecer este dispositivo a los valores más recientes</button>
+      </div>
+    </div>
+
+    <div class="sticky bottom-0 glass p-4" style="border-top:1px solid var(--border);">
+      <button onclick="saveAdmin()" class="w-full brand-grad text-white font-bold rounded-2xl py-3.5">💾 Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================
+// SEMILLA — datos por defecto de este negocio. Si conectas Firebase (ver
+// ADMIN-SETUP.md), estos datos solo se usan la primera vez; luego el dueño
+// los edita desde el Panel del negocio y quedan guardados en la nube.
+// ============================================
+const DEFAULT_CONFIG = {
+  restaurantName: "La Braza Dorada",
+  tagline: "Sabor que enciende tus sentidos",
+  heroDescription: "Hamburguesas artesanales, alitas, burritos y mucho más, hechos con receta propia.",
+  deliveryCardImage: "",
+  pickupCardImage: "",
+  dineInCardImage: "",
+  brandColor: "#f5a524",
+  brandColorDark: "#c2610a",
+  avatarEmoji: "🍔",
+  avatarImage: "",
+  heroImage: "",
+  phoneTel: "+573116221756",
+  whatsappNumber: "573116221756",
+  address: "Cra. 12 #34-56",
+  instagramUrl: "https://www.instagram.com/labrazadorada.demo",
+  mapsIconImage: "",
+  igIconImage: "",
+  deliveryFeeTown: 2000,
+  deliveryFeeUrban: 6000,
+  currency: "$",
+  packagingFee: 1000,
+  packagingLabel: "Caja para llevar",
+  adminPin: "1234",
+  ownerEmail: "demo@labrazadorada.com",
+  ratingScore: "4.8",
+  ratingCount: 512,
+  schedule: { open: "18:00", close: "22:00", closedDays: [2] },
+  hours: [
+    { day: "Miércoles a lunes", time: "6:00 pm – 10:00 pm" },
+    { day: "Martes", time: "Cerrado" }
+  ],
+  promo: { enabled: true, title: "Combo Fuego", desc: "Hamburguesa + Papas + Bebida personal", price: 27900, image: "" },
+  kidsMenuBannerImage: "",
+  sideAvailability: { crunch: true, amarillas: true },
+  paymentMethods: [
+    { id: "efectivo", label: "Efectivo", number: "", note: "", isCash: true },
+    { id: "llave", label: "Llave Bancolombia", number: "@brazadorada", note: "", image: "" },
+    { id: "bancolombia", label: "Bancolombia", number: "00000000000", note: "Cuenta de ahorros - Cuenta Demo", image: "" }
+  ],
+  agencyName: "",
+  agencyUrl: ""
+};
+
+// El menú se guarda como una LISTA ordenada de categorías (no un objeto):
+// las listas sí conservan el orden al guardarse y leerse desde Firestore.
+const DEFAULT_MENU = [
+  { name: "Opción Infantil", items: [
+    { id: "k1", name: "Cajita Sonrisa - Mini Hamburguesa", desc: "Pan artesanal, carne artesanal, queso mozzarella, ripio, salsas. Incluye papitas Crunch, juguito en caja, masmelito, salsa de tomate + juguete sorpresa (niño o niña).", price: 26000, emoji: "🍔", bg: "#332a12", image: "", hasGenderChoice: true },
+    { id: "k2", name: "Cajita Sonrisa - Nuggets de Pollo", desc: "4 nuggets de pollo con salsa BBQ dulce. Incluye papitas Crunch, juguito en caja, masmelito, salsa de tomate + juguete sorpresa (niño o niña).", price: 26000, emoji: "🍗", bg: "#332a12", image: "", hasGenderChoice: true }
+  ]},
+  { name: "Hamburguesas", items: [
+    { id: "h1", name: "La Clásica Dorada", desc: "Pan artesanal, carne artesanal, queso mozzarella, lechuga, cebolla caramelizada, aros de cebolla, salsa BBQ, mostaza.", price: 19000, emoji: "🍔", bg: "#3a2b12", image: "" },
+    { id: "h2", name: "Doble Fuego", desc: "Pan artesanal, doble carne artesanal, queso mozzarella, huevo frito, lechuga, cebolla caramelizada, aros de cebolla, salsa BBQ, mostaza.", price: 23000, emoji: "🍔", bg: "#3a2b12", image: "" },
+    { id: "h3", name: "Ahumada Texana", desc: "Pan artesanal, carne artesanal, tocineta ahumada, queso cheddar, lechuga, cebolla grille, salsa de tomate, mostaza, pepinillos, jalapeños picantes (opcional).", price: 20000, emoji: "🍔", bg: "#3a2b12", image: "", hasJalapeno: true },
+    { id: "h4", name: "Azteca", desc: "Pan artesanal, carne artesanal, queso mozzarella, lechuga, aguacate, pico de gallo, choclitos, salsa de ajo artesanal, salsa de mango habanero, jalapeños picantes (opcional).", price: 21000, emoji: "🍔", bg: "#3a2b12", image: "", hasJalapeno: true }
+  ]},
+  { name: "Campeón Burguer Master", items: [
+    { id: "cb1", name: "Braza Real", desc: "Pan artesanal, carne artesanal, tocineta ahumada, queso mozzarella, lechuga, tomate, aros de cebolla apanados, mermelada de cebolla en salsa de maracuyá, salsa de ajo artesanal, mostaza.", price: 23000, emoji: "🏆", bg: "#3a2b12", image: "" },
+    { id: "cb2", name: "Corona de Oro", desc: "Pan artesanal, carne artesanal rellena de hornado de cerdo, mermelada de tocineta y fresa en reducción de café, chips de arracacha, lechuga, tomate, crocantes de plátano, salsa de tomate, mostaza, lámina de oro comestible.", price: 24000, emoji: "🏆", bg: "#3a2b12", image: "" }
+  ]},
+  { name: "Sandwich", items: [
+    { id: "s1", name: "Costeño (Frío)", desc: "Pan artesanal, pollo con tomate fresco en salsa de ajo casera, queso, lechuga, aguacate.", price: 18000, emoji: "🥪", bg: "#332a12", image: "" }
+  ]},
+  { name: "Burritos", items: [
+    { id: "b1", name: "Burrito de Pollo", desc: "1 tortilla de maíz dorada, pollo en mostaza y tomillo, queso mozzarella, lechuga, decoración con pico de gallo y salsa de ajo artesanal. Incluye papas Crunch con salsa BBQ y salsa de ajo artesanal.", price: 19000, emoji: "🌯", bg: "#332a12", image: "" },
+    { id: "b2", name: "Burrito de Carne", desc: "1 tortilla de maíz dorada, carne boloñesa, queso mozzarella, lechuga, decoración con pico de gallo y salsa de ajo artesanal. Incluye papas Crunch con salsa BBQ y salsa de ajo artesanal.", price: 19000, emoji: "🌯", bg: "#332a12", image: "" },
+    { id: "b3", name: "Burrito Mixto", desc: "1 tortilla de maíz dorada, pollo en mostaza y tomillo, carne boloñesa, queso mozzarella, lechuga, decoración con pico de gallo y salsa de ajo artesanal. Incluye papas Crunch con salsa BBQ y salsa de ajo artesanal.", price: 21000, emoji: "🌯", bg: "#332a12", image: "" }
+  ]},
+  { name: "Tacos", items: [
+    { id: "t1", name: "Tacos de Res Braseada", desc: "3 tortillas de maíz, carne de res desmechada, queso mozzarella, decoración con cebolla y cilantro fresco, jalapeños (opcional). Incluye caldillo de la casa y papas Crunch con salsa BBQ y salsa de ajo artesanal.", price: 22000, emoji: "🌮", bg: "#3a2412", image: "", hasJalapeno: true }
+  ]},
+  { name: "Alitas", items: [
+    { id: "a1", name: "Alitas Salsa Teriyaki", desc: "Alitas fritas con salsa artesanal dulce a base de jengibre y soya. Elige acompañamiento: papas Crunch con salsa BBQ y salsa de ajo, o papas amarillas con queso mozzarella y salsa teriyaki.", price: 19000, emoji: "🍗", bg: "#3a2412", image: "", hasSideChoice: true },
+    { id: "a2", name: "Alitas Mango Picante (nivel medio)", desc: "Alitas fritas con salsa artesanal dulce a base de mango habanero. Elige acompañamiento: papas Crunch con salsa BBQ y salsa de ajo, o papas amarillas con queso mozzarella y salsa teriyaki.", price: 19000, emoji: "🍗", bg: "#3a2412", image: "", hasSideChoice: true },
+    { id: "a3", name: "Alitas Parmesano Picante (nivel alto)", desc: "Alitas fritas con salsa artesanal salada de queso parmesano.", price: 21000, emoji: "🍗", bg: "#3a2412", image: "", hasSideChoice: true },
+    { id: "a4", name: "Alitas Salsa Mixta", desc: "Alitas fritas con salsa teriyaki y salsa de mango picante. Elige acompañamiento: papas Crunch con salsa BBQ y salsa de ajo, o papas amarillas con queso mozzarella y salsa teriyaki.", price: 21000, emoji: "🍗", bg: "#3a2412", image: "", hasSideChoice: true }
+  ]},
+  { name: "Papas Fritas", items: [
+    { id: "p1", name: "Salchipapa Chiquitín (Infantil)", desc: "Papas Crunch, salchichas, salsa de tomate.", price: 14000, emoji: "🍟", bg: "#332912", image: "" },
+    { id: "p2", name: "Papas Aztecas (Personal)", desc: "Papas Crunch, carne boloñesa, pollo desmechado en mostaza y tomillo, queso mozzarella, pico de gallo, salsa de ajo artesanal.", price: 22000, emoji: "🍟", bg: "#332912", image: "" },
+    { id: "p3", name: "Salchipapa Dúo (2 personas)", desc: "Papas Crunch, papas a la francesa, carne boloñesa, pollo desmechado en mostaza y tomillo, salchichas, tocineta, queso mozzarella, pico de gallo, salsa de ajo artesanal.", price: 38000, emoji: "🍟", bg: "#332912", image: "" },
+    { id: "p4", name: "Salchipapa Familiar (5 personas)", desc: "Papas Crunch, papas a la francesa, carne boloñesa, pollo desmechado en mostaza y tomillo, salchichas, tocineta, queso mozzarella, pico de gallo, salsa de ajo artesanal.", price: 62000, emoji: "🍟", bg: "#332912", image: "" }
+  ]},
+  { name: "Carnes (a la Plancha)", items: [
+    { id: "c1", name: "Lomo de Cerdo a la Plancha", desc: "Lomo de cerdo a la plancha, acompañado de ensalada fresca y papitas Crunch con salsa de ajo artesanal y salsa BBQ.", price: 27000, emoji: "🍖", bg: "#3a2412", image: "", comingSoon: true },
+    { id: "c2", name: "Pechuga de Pollo a la Plancha", desc: "Pechuga de pollo a la plancha, acompañada de ensalada fresca y papitas Crunch con salsa de ajo artesanal y salsa BBQ.", price: 27000, emoji: "🍗", bg: "#3a2412", image: "", comingSoon: true }
+  ]},
+  { name: "Adiciones", items: [
+    { id: "ad1", name: "Adición de Papitas Crunch", desc: "Papas Crunch con salsa BBQ y salsa de ajo artesanal.", price: 7000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad2", name: "Adición de Papitas Amarillas", desc: "Papas amarillas fritas con salsa teriyaki y queso mozzarella.", price: 8000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad3", name: "Adición de Aritos de Cebolla", desc: "Aritos de cebolla apanados.", price: 8000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad4", name: "Adición de Carne de Hamburguesa", desc: "Carne artesanal extra.", price: 6000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad5", name: "Adición de Tocineta", desc: "Tocineta ahumada extra.", price: 4000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad6", name: "Adición de Salsa Teriyaki", desc: "Porción extra de salsa teriyaki.", price: 1000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad7", name: "Adición de Salsa de Mango Picante", desc: "Porción extra de salsa de mango picante.", price: 1000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad8", name: "Adición de Salsa BBQ", desc: "Porción extra de salsa BBQ.", price: 2000, emoji: "➕", bg: "#242428", image: "" },
+    { id: "ad9", name: "Adición de Salsa de Ajo", desc: "Porción extra de salsa de ajo artesanal.", price: 2000, emoji: "➕", bg: "#242428", image: "" }
+  ]},
+  { name: "Bebidas Frías", items: [
+    { id: "bf1", name: "Gaseosa Cola Personal", desc: "", price: 5000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf2", name: "Gaseosa Cola Familiar", desc: "", price: 10000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf3", name: "Gaseosa Uva Personal", desc: "", price: 5000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf4", name: "Gaseosa Uva Familiar", desc: "", price: 10000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf5", name: "Gaseosa Manzana Personal", desc: "", price: 5000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf6", name: "Gaseosa Naranja Personal", desc: "", price: 5000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf7", name: "Gaseosa Manzana Familiar", desc: "", price: 8000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf8", name: "Gaseosa Naranja Familiar", desc: "", price: 8000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf9", name: "Jugo de Fruta Personal", desc: "", price: 5000, emoji: "🧃", bg: "#242428", image: "" },
+    { id: "bf10", name: "Jugo de Fruta Familiar (1 litro)", desc: "", price: 8000, emoji: "🧃", bg: "#242428", image: "" },
+    { id: "bf11", name: "Agua Personal", desc: "", price: 3000, emoji: "💧", bg: "#242428", image: "" },
+    { id: "bf12", name: "Agua Saborizada Personal", desc: "", price: 4000, emoji: "🥤", bg: "#242428", image: "" },
+    { id: "bf13", name: "Cerveza Rubia en Lata", desc: "", price: 5000, emoji: "🍺", bg: "#242428", image: "" },
+    { id: "bf14", name: "Cerveza Roja en Lata", desc: "", price: 5000, emoji: "🍺", bg: "#242428", image: "" },
+    { id: "bf15", name: "Cerveza Premium Botella", desc: "", price: 8000, emoji: "🍺", bg: "#242428", image: "" },
+    { id: "bf16", name: "Michelada de la Casa", desc: "", price: 12000, emoji: "🍺", bg: "#242428", image: "" },
+    { id: "bf17", name: "Jugo Natural del Día", desc: "Sabor del día, según disponibilidad.", price: 7000, emoji: "🧃", bg: "#242428", image: "" }
+  ]}
+];
+
+// ============================================
+// CONEXIÓN A LA NUBE (opcional) — ver ADMIN-SETUP.md para activarla.
+// Mientras FIREBASE_CONFIG tenga los valores de ejemplo, la tarjeta
+// funciona en "modo demo" con guardado local en el navegador.
+// ============================================
+const FIREBASE_CONFIG = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_PROYECTO.firebaseapp.com",
+  projectId: "TU_PROYECTO",
+  storageBucket: "TU_PROYECTO.firebasestorage.app",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:0000000000000000000000"
+};
+// Identificador único de este negocio dentro de tu proyecto Firebase.
+// Cámbialo por cada cliente nuevo (minúsculas, sin espacios).
+const RESTAURANT_ID = "labrazadorada-demo";
+
+const LS_KEY = "tarjeta_" + RESTAURANT_ID;
+const firebaseEnabled = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey.indexOf("TU_") !== 0);
+const DAY_LABELS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+
+let CONFIG = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+let MENU = JSON.parse(JSON.stringify(DEFAULT_MENU));
+let cart = {};
+let cartNotes = {};
+let cartJalapeno = {};
+let cartSide = {};
+let cartGender = {};
+let deliveryLocationUrl = '';
+let deliveryType = 'delivery';
+let deliveryZone = null;
+let cloudDataLoaded = false;
+let selectedPaymentId = null;
+let DRAFT = null;
+let db, auth;
+
+if (firebaseEnabled){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  db = firebase.firestore();
+  auth = firebase.auth();
+} else {
+  document.getElementById("demo-banner").classList.remove("hidden");
+  const saved = localStorage.getItem(LS_KEY);
+  if (saved){
+    try {
+      const data = JSON.parse(saved);
+      if (data.config) CONFIG = Object.assign({}, DEFAULT_CONFIG, data.config);
+      if (data.menu) MENU = normalizeMenu(data.menu);
+    } catch(e){ /* ignora datos corruptos */ }
+  }
+}
+
+// ---------- Utilidades ----------
+function esc(str){
+  return String(str ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+function fmt(n){ return (CONFIG.currency||"$") + Math.round(n).toLocaleString('es-CO'); }
+// El menú puede llegar en el formato viejo (objeto {categoría: [items]}) si venía
+// guardado de antes de este cambio; lo convertimos siempre a lista ordenada.
+function normalizeMenu(menu){
+  if (Array.isArray(menu)) return menu;
+  if (menu && typeof menu === 'object'){
+    return Object.keys(menu).map(name => ({ name, items: menu[name] }));
+  }
+  return JSON.parse(JSON.stringify(DEFAULT_MENU));
+}
+function findItem(id){
+  for (const cat of MENU){
+    const found = cat.items.find(i => i.id === id);
+    if (found) return found;
+  }
+}
+function findItemCategory(id){
+  for (const cat of MENU){
+    if (cat.items.some(i => i.id === id)) return cat.name;
+  }
+  return null;
+}
+// Productos que, por su tamaño, solo se sirven en mesa (no van en domicilio ni para retirar).
+function isDineInOnly(item){
+  return /salchipapa d[uú]o|salchipapa familiar/i.test(item.name || '');
+}
+// Empaque: no se cobra en bebidas, ni en adiciones que van dentro de otro plato
+// (solo se cobra empaque de adiciones cuando son papas o aritos, que necesitan su propia caja).
+function itemNeedsPackaging(item, catName){
+  const cat = (catName || '').toLowerCase();
+  if (cat.includes('bebida')) return false;
+  if (cat.includes('infantil')) return false;
+  if (cat.includes('adici')){
+    return /papitas? crunch|papitas? amarillas|aritos de cebolla/i.test(item.name || '');
+  }
+  return true;
+}
+function newId(){ return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function derivedMapsUrl(){
+  return CONFIG.mapsUrl || ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(CONFIG.address || CONFIG.restaurantName));
+}
+// ---------- Modales genéricos ----------
+function openModal(id){
+  document.getElementById(id).classList.remove('hidden');
+  document.getElementById(id).classList.add('flex');
+}
+function closeModal(id){
+  document.getElementById(id).classList.add('hidden');
+  document.getElementById(id).classList.remove('flex');
+}
+
+// ---------- Marca / color ----------
+function applyBrandColor(){
+  document.documentElement.style.setProperty('--brand', CONFIG.brandColor || '#f5a524');
+  document.documentElement.style.setProperty('--brand-dark', CONFIG.brandColorDark || '#c2610a');
+}
+
+// ---------- Header dinámico ----------
+function initHeader(){
+  document.getElementById('rwelcome2').textContent = CONFIG.restaurantName + '!';
+  document.getElementById('rherodesc').textContent = CONFIG.heroDescription || '';
+  document.getElementById('rlocation').textContent = "📍 " + (CONFIG.address || "");
+  document.getElementById('maps-link').href = derivedMapsUrl();
+  document.getElementById('ig-link').href = CONFIG.instagramUrl || '#';
+
+  const mapsIcon = document.getElementById('maps-icon');
+  if (CONFIG.mapsIconImage){ mapsIcon.innerHTML = `<img src="${esc(CONFIG.mapsIconImage)}" class="w-full h-full object-cover">`; }
+  else { mapsIcon.textContent = '📍'; }
+
+  const igIcon = document.getElementById('ig-icon');
+  if (CONFIG.igIconImage){ igIcon.innerHTML = `<img src="${esc(CONFIG.igIconImage)}" class="w-full h-full object-cover">`; }
+  else { igIcon.textContent = '📷'; }
+
+  const logo = document.getElementById('rlogo');
+  const logoFallback = document.getElementById('rlogo-fallback');
+  if (CONFIG.avatarImage){
+    logo.src = CONFIG.avatarImage;
+    logo.classList.remove('hidden');
+    logoFallback.classList.add('hidden');
+  } else {
+    logo.classList.add('hidden');
+    logoFallback.classList.remove('hidden');
+    logoFallback.textContent = CONFIG.avatarEmoji || '🍔';
+  }
+
+  const hero = document.getElementById('hero');
+  const heroPattern = document.getElementById('hero-pattern');
+  if (CONFIG.heroImage){ hero.style.backgroundImage = `url('${CONFIG.heroImage}')`; heroPattern.classList.add('hidden'); }
+  else { hero.style.backgroundImage = ''; heroPattern.classList.remove('hidden'); }
+
+  const credit = document.getElementById('footer-credit');
+  if (CONFIG.agencyName){
+    credit.innerHTML = CONFIG.agencyUrl
+      ? `Tarjeta digital creada por <a href="${esc(CONFIG.agencyUrl)}" target="_blank" class="underline">${esc(CONFIG.agencyName)}</a>`
+      : `Tarjeta digital creada por ${esc(CONFIG.agencyName)}`;
+  } else {
+    credit.textContent = 'Tarjeta digital creada para tu negocio';
+  }
+
+  renderRating();
+  renderStatusBadge();
+  renderPromo();
+  renderDeliveryCards();
+}
+
+// ---------- Calificación ----------
+function renderRating(){
+  const el = document.getElementById('rating-chip');
+  if (!CONFIG.ratingScore){ el.innerHTML = ''; return; }
+  el.innerHTML = `
+    <div class="flex items-center justify-end gap-1 text-sm font-bold text-white" style="text-shadow:0 1px 3px rgba(0,0,0,.7);"><span class="brand-text">★</span>${esc(CONFIG.ratingScore)}</div>
+    <div class="text-[11px]" style="color:rgba(255,255,255,.8); text-shadow:0 1px 3px rgba(0,0,0,.7);">${Number(CONFIG.ratingCount||0).toLocaleString('es-CO')} opiniones</div>
+    <div class="text-[10px] font-semibold brand-text mt-0.5">💬 Danos tu opinión</div>`;
+}
+
+// ---------- Estado abierto/cerrado ----------
+function renderStatusBadge(){
+  const wrap = document.getElementById('hero-status-pills');
+  const sched = CONFIG.schedule || {};
+  if (!sched.open || !sched.close){ wrap.innerHTML = ''; return; }
+  const now = new Date();
+  const day = now.getDay();
+  const closedToday = (sched.closedDays||[]).includes(day);
+  const [oh,om] = sched.open.split(':').map(Number);
+  const [ch,cm] = sched.close.split(':').map(Number);
+  const openMins = oh*60+om, closeMins = ch*60+cm;
+  const nowMins = now.getHours()*60 + now.getMinutes();
+  let isOpen;
+  if (closeMins > openMins){
+    isOpen = !closedToday && nowMins >= openMins && nowMins < closeMins;
+  } else {
+    isOpen = !closedToday && (nowMins >= openMins || nowMins < closeMins);
+  }
+  const statusPill = isOpen
+    ? `<span class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border" style="color:#4ade80;border-color:#4ade80;">🟢 ABIERTO</span>`
+    : `<span class="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border text-red-400" style="border-color:#f87171;">🔴 CERRADO</span>`;
+  const hoursPill = `<span class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border text-white" style="border-color:rgba(255,255,255,.35);">🕐 ${esc(sched.open)} - ${esc(sched.close)}</span>`;
+  wrap.innerHTML = statusPill + hoursPill;
+}
+
+// ---------- Elegir tipo de entrega desde la portada ----------
+function startOrder(type){
+  deliveryType = type;
+  renderMenu();
+  openModal('menu-modal');
+}
+
+// ---------- Tarjetas de Domicilio / Para retirar / Para Comer Aquí ----------
+function renderDeliveryCards(){
+  const dImg = CONFIG.deliveryCardImage;
+  const pImg = CONFIG.pickupCardImage;
+  const iImg = CONFIG.dineInCardImage;
+  const dHtml = dImg
+    ? `<img src="${esc(dImg)}" class="w-full h-auto block" alt="Domicilio">`
+    : `<div class="p-4"><div class="text-4xl mb-1">🛵</div><div class="font-bold text-sm">Domicilio</div><div class="text-[11px] mt-1 muted">Lo llevamos hasta tu casa</div></div>`;
+  const pHtml = pImg
+    ? `<img src="${esc(pImg)}" class="w-full h-auto block" alt="Para retirar">`
+    : `<div class="p-4"><div class="text-4xl mb-1">🥡</div><div class="font-bold text-sm">Para retirar</div><div class="text-[11px] mt-1 muted">Pasas a retirarlo tú</div></div>`;
+  const iHtml = iImg
+    ? `<img src="${esc(iImg)}" class="w-full h-auto block" alt="Para Comer Aquí">`
+    : `<div class="p-4"><div class="text-4xl mb-1">🍽️</div><div class="font-bold text-sm">Para Comer Aquí</div><div class="text-[11px] mt-1 muted">Pide desde casa y te esperamos</div></div>`;
+  document.getElementById('home-delivery-content').innerHTML = dHtml;
+  document.getElementById('home-pickup-content').innerHTML = pHtml;
+  document.getElementById('home-dinein-content').innerHTML = iHtml;
+  document.getElementById('cart-delivery-content').innerHTML = dHtml;
+  document.getElementById('cart-pickup-content').innerHTML = pHtml;
+  document.getElementById('cart-dinein-content').innerHTML = iHtml;
+}
+setInterval(() => { if (CONFIG) renderStatusBadge(); }, 60000);
+
+// ---------- Promo del día ----------
+function renderPromo(){
+  const wrap = document.getElementById('promo-banner');
+  const p = CONFIG.promo;
+  const hasContent = p && p.enabled && (p.title || (p.fullImage && p.image));
+  if (!hasContent){ wrap.classList.add('hidden'); wrap.innerHTML=''; return; }
+  wrap.classList.remove('hidden');
+  if (p.image && p.fullImage){
+    wrap.innerHTML = `<img src="${esc(p.image)}" class="w-full rounded-2xl" alt="${esc(p.title || 'Promoción')}">`;
+    return;
+  }
+  const bgStyle = p.image
+    ? `background-image:linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.85)), url('${esc(p.image)}'); background-size:cover; background-position:center;`
+    : `background:linear-gradient(135deg, #3a2410, var(--surface));`;
+  wrap.innerHTML = `
+    <div class="relative rounded-2xl p-4 min-h-[140px] flex flex-col justify-end" style="${bgStyle} border:1px solid var(--border);">
+      <div class="text-[11px] font-bold brand-text">🔥 PROMO DEL DÍA</div>
+      <div class="font-display font-bold text-xl mt-0.5 text-white">${esc(p.title)}</div>
+      ${p.desc ? `<div class="text-xs mt-0.5" style="color:rgba(255,255,255,.85);">${esc(p.desc)}</div>` : ''}
+      ${p.price ? `<div class="font-bold text-xl mt-1 brand-text">${fmt(p.price)}</div>` : ''}
+    </div>`;
+}
+
+// ---------- Menú ----------
+function renderTabs(){
+  const cats = MENU.map(c => c.name);
+  const pillHtml = (activeClass, inactiveClass) => cats.map((c,i) =>
+    `<button class="flex-shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full ${i===0 ? activeClass : inactiveClass}" data-cat="${esc(c)}" onclick="scrollToCat('${esc(c).replace(/'/g,"\\'")}', this)">${esc(c)}</button>`
+  ).join('');
+  document.getElementById('menu-tabs').innerHTML = pillHtml('brand-bg text-white', 'muted surface');
+}
+function scrollToCat(cat, btn){
+  document.querySelectorAll('#menu-tabs button').forEach(b=>{
+    b.className = "flex-shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full muted surface";
+  });
+  if (btn) btn.className = "flex-shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full brand-bg text-white";
+  const el = document.getElementById('sec-'+slugify(cat));
+  if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function slugify(s){ return String(s).replace(/\s+/g,'-').replace(/[^\w-]/g,''); }
+
+function renderMenu(){
+  const wrap = document.getElementById('menu-list');
+  wrap.innerHTML = '';
+  for (const cat of MENU){
+    const section = document.createElement('div');
+    section.id = 'sec-' + slugify(cat.name);
+    section.className = 'mt-4';
+    const kidsBanner = (cat.name === 'Opción Infantil' && CONFIG.kidsMenuBannerImage)
+      ? `<img src="${esc(CONFIG.kidsMenuBannerImage)}" class="w-full rounded-2xl mb-3" alt="Menú infantil">`
+      : '';
+    section.innerHTML = `<h3 class="brand-bg text-white text-xs font-bold uppercase tracking-wide px-3 py-1.5 rounded-full mb-2" style="display:inline-block;">${esc(cat.name)}</h3>${kidsBanner}`;
+    cat.items.forEach(item => {
+      const row = document.createElement('div');
+      const soldOut = !!item.soldOut;
+      const comingSoon = !!item.comingSoon;
+      const dineInLocked = isDineInOnly(item) && deliveryType !== 'dinein';
+      row.className = 'flex gap-3 rounded-2xl p-3 mb-2 surface' + (soldOut || comingSoon || dineInLocked ? ' opacity-60' : '');
+      const thumb = item.image
+        ? `<img src="${esc(item.image)}" class="w-16 h-16 rounded-xl object-cover flex-shrink-0" alt="${esc(item.name)}">`
+        : `<div class="w-16 h-16 rounded-xl flex items-center justify-center text-2xl flex-shrink-0" style="background:${esc(item.bg||'#242428')}">${item.emoji||'🍽️'}</div>`;
+      const stamp = soldOut
+        ? `<span class="absolute inset-0 flex items-center justify-center"><span class="text-[10px] font-extrabold text-red-500 border-2 border-red-500 rounded px-1.5 py-0.5 -rotate-12 bg-black/50 tracking-wide">AGOTADO</span></span>`
+        : comingSoon
+        ? `<span class="absolute inset-0 flex items-center justify-center"><span class="text-[10px] font-extrabold text-sky-400 border-2 border-sky-400 rounded px-1.5 py-0.5 -rotate-12 bg-black/50 tracking-wide">PRÓXIMAMENTE</span></span>`
+        : dineInLocked
+        ? `<span class="absolute inset-0 flex items-center justify-center"><span class="text-[10px] font-extrabold text-purple-400 border-2 border-purple-400 rounded px-1.5 py-0.5 -rotate-12 bg-black/50 tracking-wide">SOLO EN MESA</span></span>`
+        : '';
+      row.innerHTML = `
+        <div class="relative flex-shrink-0">${thumb}${stamp}</div>
+        <div class="flex-1 min-w-0">
+          <div class="font-semibold text-sm">${esc(item.name)}</div>
+          <div class="text-xs mt-0.5 muted">${esc(item.desc)}</div>
+          <div class="flex items-center justify-between mt-2">
+            <div class="font-bold brand-text">${fmt(item.price)}</div>
+            <div id="mctrl-${item.id}"></div>
+          </div>
+          <div id="mjalapeno-${item.id}"></div>
+          <div id="mside-${item.id}"></div>
+          <div id="mgender-${item.id}"></div>
+          ${cat.name === 'Bebidas Frías' ? '' : `<div id="mnote-${item.id}"></div>`}
+        </div>
+      `;
+      section.appendChild(row);
+    });
+    wrap.appendChild(section);
+  }
+  for (const cat of MENU) cat.items.forEach(i => renderControl(i.id));
+
+  const footer = document.createElement('div');
+  footer.className = 'sticky bottom-0 pt-2';
+  footer.id = 'menu-cart-bar-wrap';
+  wrap.appendChild(footer);
+  updateCartBar();
+}
+
+function renderControl(id){
+  const el = document.getElementById('mctrl-'+id);
+  if (!el) return;
+  const item = findItem(id);
+  if (item && item.soldOut){
+    el.innerHTML = `<span class="text-[11px] font-bold text-red-400 uppercase tracking-wide">Agotado</span>`;
+    return;
+  }
+  if (item && item.comingSoon){
+    el.innerHTML = `<span class="text-[11px] font-bold text-sky-400 uppercase tracking-wide">Próximamente</span>`;
+    return;
+  }
+  if (item && isDineInOnly(item) && deliveryType !== 'dinein'){
+    el.innerHTML = `<span class="text-[11px] font-bold text-purple-400 uppercase tracking-wide">Solo para comer aquí</span>`;
+    return;
+  }
+  const qty = cart[id] || 0;
+  if (qty === 0){
+    el.innerHTML = `<button onclick="addItem('${id}')" class="brand-bg text-white text-xs font-bold px-3 py-2 rounded-xl uppercase tracking-wide">Agregar</button>`;
+  } else {
+    el.innerHTML = `
+      <div class="flex items-center gap-2">
+        <button onclick="removeItem('${id}')" class="w-7 h-7 rounded-full font-bold surface">−</button>
+        <span class="text-sm font-bold w-4 text-center">${qty}</span>
+        <button onclick="addItem('${id}')" class="w-7 h-7 rounded-full font-bold brand-bg text-white">+</button>
+      </div>`;
+  }
+  renderJalapenoOption(id, qty);
+  renderSideOption(id, qty);
+  renderGenderOption(id, qty);
+  renderMenuNote(id, qty);
+}
+
+function renderJalapenoOption(id, qty){
+  const el = document.getElementById('mjalapeno-'+id);
+  if (!el) return;
+  const item = findItem(id);
+  if (!item || !item.hasJalapeno || qty === 0){ el.innerHTML = ''; return; }
+  if (!cartJalapeno[id]) cartJalapeno[id] = 'con';
+  const opts = [['con','Con picante'], ['sin','Sin picante'], ['aparte','Aparte']];
+  el.innerHTML = `
+    <div class="text-[11px] font-semibold muted mt-2 mb-1">🌶️ Picante:</div>
+    <div class="flex gap-1.5">
+      ${opts.map(([val,label]) => `<button onclick="setJalapeno('${id}','${val}')" class="flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-lg ${cartJalapeno[id]===val ? 'brand-bg text-white' : 'surface muted'}">${label}</button>`).join('')}
+    </div>`;
+}
+function setJalapeno(id, val){
+  cartJalapeno[id] = val;
+  renderJalapenoOption(id, cart[id]||0);
+}
+function jalapenoLabel(val){
+  return { con: 'Con picante', sin: 'Sin picante', aparte: 'Aparte' }[val] || '';
+}
+
+function renderSideOption(id, qty){
+  const el = document.getElementById('mside-'+id);
+  if (!el) return;
+  const item = findItem(id);
+  if (!item || !item.hasSideChoice || qty === 0){ el.innerHTML = ''; return; }
+  const avail = CONFIG.sideAvailability || { crunch: true, amarillas: true };
+  const opts = [['crunch','Papas Crunch'], ['amarillas','Papas Amarillas']];
+  const availableVals = opts.filter(([val]) => avail[val] !== false).map(([val]) => val);
+  if (!cartSide[id] || !availableVals.includes(cartSide[id])){
+    cartSide[id] = availableVals[0] || opts[0][0];
+  }
+  el.innerHTML = `
+    <div class="text-[11px] font-semibold muted mt-2 mb-1">🍟 Elige acompañamiento:</div>
+    <div class="flex gap-1.5">
+      ${opts.map(([val,label]) => {
+        if (avail[val] === false){
+          return `<button disabled class="flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-lg surface muted opacity-40 cursor-not-allowed">${label} (Agotado)</button>`;
+        }
+        return `<button onclick="setSide('${id}','${val}')" class="flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-lg ${cartSide[id]===val ? 'brand-bg text-white' : 'surface muted'}">${label}</button>`;
+      }).join('')}
+    </div>`;
+}
+function setSide(id, val){
+  cartSide[id] = val;
+  renderSideOption(id, cart[id]||0);
+}
+function sideLabel(val){
+  return { crunch: 'Papas Crunch', amarillas: 'Papas Amarillas' }[val] || '';
+}
+
+function renderGenderOption(id, qty){
+  const el = document.getElementById('mgender-'+id);
+  if (!el) return;
+  const item = findItem(id);
+  if (!item || !item.hasGenderChoice || qty === 0){ el.innerHTML = ''; return; }
+  if (!cartGender[id]) cartGender[id] = 'nino';
+  const opts = [['nino','Niño'], ['nina','Niña']];
+  el.innerHTML = `
+    <div class="text-[11px] font-semibold muted mt-2 mb-1">🧒 Juguete sorpresa para:</div>
+    <div class="flex gap-1.5">
+      ${opts.map(([val,label]) => `<button onclick="setGender('${id}','${val}')" class="flex-1 text-[11px] font-semibold px-2 py-1.5 rounded-lg ${cartGender[id]===val ? 'brand-bg text-white' : 'surface muted'}">${label}</button>`).join('')}
+    </div>`;
+}
+function setGender(id, val){
+  cartGender[id] = val;
+  renderGenderOption(id, cart[id]||0);
+}
+function genderLabel(val){
+  return { nino: 'Niño', nina: 'Niña' }[val] || '';
+}
+
+function renderMenuNote(id, qty){
+  const el = document.getElementById('mnote-'+id);
+  if (!el) return;
+  if (qty === 0){ el.innerHTML = ''; delete el.dataset.rendered; return; }
+  if (el.dataset.rendered === '1') return;
+  el.dataset.rendered = '1';
+  el.innerHTML = `<textarea rows="2" placeholder="Escribe aquí si deseas quitarle algo. Ej. sin cebolla" class="w-full mt-2 rounded-lg px-3 py-2.5 text-sm surface resize-none" style="color:var(--text);" oninput="updateCartNote('${id}', this.value)">${esc(cartNotes[id]||'')}</textarea>`;
+}
+
+function addItem(id){
+  const item = findItem(id);
+  if (item && (item.soldOut || item.comingSoon)) return;
+  if (item && isDineInOnly(item) && deliveryType !== 'dinein') return;
+  cart[id] = (cart[id]||0) + 1;
+  renderControl(id);
+  updateCartBar();
+}
+function removeItem(id){
+  if (!cart[id]) return;
+  cart[id] -= 1;
+  if (cart[id] <= 0){ delete cart[id]; delete cartNotes[id]; delete cartJalapeno[id]; delete cartSide[id]; delete cartGender[id]; }
+  renderControl(id);
+  updateCartBar();
+}
+function trashCartItem(id){ delete cart[id]; delete cartNotes[id]; delete cartJalapeno[id]; delete cartSide[id]; delete cartGender[id]; renderControl(id); updateCartBar(); renderCart(); }
+function updateCartNote(id, value){ cartNotes[id] = value; }
+function cartCount(){ return Object.values(cart).reduce((a,b)=>a+b,0); }
+function cartSubtotal(){ return Object.entries(cart).reduce((s,[id,qty]) => { const it = findItem(id); return it ? s + it.price*qty : s; }, 0); }
+
+function updateCartBar(){
+  const wrap = document.getElementById('menu-cart-bar-wrap');
+  if (!wrap) return;
+  const count = cartCount();
+  if (count === 0){ wrap.innerHTML = ''; return; }
+  wrap.innerHTML = `
+    <button onclick="openCartModal()" class="w-full flex items-center justify-between brand-bg text-white rounded-2xl px-4 py-3 shadow-lg">
+      <span class="text-sm">${count} ${count===1?'item':'items'} · ${fmt(cartSubtotal())}</span>
+      <span class="text-sm font-bold bg-white/20 px-3 py-1 rounded-lg">Ver pedido →</span>
+    </button>`;
+}
+
+// ---------- Carrito / checkout ----------
+function openCartModal(){
+  openModal('cart-modal');
+  document.getElementById('cart-sent').classList.add('hidden');
+  applyDeliveryUI();
+  renderPaymentOptions();
+  renderCart();
+}
+function applyDeliveryUI(){
+  document.getElementById('dt-delivery').classList.toggle('dt-active', deliveryType==='delivery');
+  document.getElementById('dt-pickup').classList.toggle('dt-active', deliveryType==='pickup');
+  document.getElementById('dt-dinein').classList.toggle('dt-active', deliveryType==='dinein');
+  document.getElementById('cf-address-wrap').style.display = deliveryType === 'delivery' ? 'block' : 'none';
+  document.getElementById('cf-zone-wrap').style.display = deliveryType === 'delivery' ? 'block' : 'none';
+  document.getElementById('cf-dinein-note').style.display = deliveryType === 'dinein' ? 'block' : 'none';
+  document.getElementById('cf-dinein-time-wrap').style.display = deliveryType === 'dinein' ? 'block' : 'none';
+  renderDeliveryZoneButtons();
+}
+function renderDeliveryZoneButtons(){
+  const pueblo = document.getElementById('zone-pueblo');
+  const urbana = document.getElementById('zone-urbana');
+  pueblo.textContent = `Zona rural (${fmt(CONFIG.deliveryFeeTown||0)})`;
+  urbana.textContent = `Zona urbana (${fmt(CONFIG.deliveryFeeUrban||0)})`;
+  pueblo.classList.toggle('dt-active', deliveryZone === 'pueblo');
+  urbana.classList.toggle('dt-active', deliveryZone === 'urbana');
+}
+function selectDeliveryZone(zone){
+  deliveryZone = zone;
+  renderDeliveryZoneButtons();
+  updateCartTotals();
+}
+function selectDeliveryType(type){
+  deliveryType = type;
+  if (deliveryType !== 'dinein'){
+    Object.keys(cart).forEach(id => {
+      const item = findItem(id);
+      if (item && isDineInOnly(item)){
+        delete cart[id]; delete cartNotes[id]; delete cartJalapeno[id]; delete cartSide[id]; delete cartGender[id];
+      }
+    });
+  }
+  applyDeliveryUI();
+  renderMenu();
+  renderCart();
+}
+function shareLocation(){
+  const btn = document.getElementById('cf-location-btn');
+  if (!navigator.geolocation){ alert('Tu navegador no soporta compartir ubicación.'); return; }
+  const original = btn.textContent;
+  btn.textContent = 'Obteniendo ubicación...';
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const { latitude, longitude } = pos.coords;
+      deliveryLocationUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+      btn.textContent = '✅ Ubicación agregada';
+      btn.disabled = false;
+    },
+    () => {
+      btn.textContent = original;
+      btn.disabled = false;
+      alert('No pudimos obtener tu ubicación. Revisa los permisos del navegador, o simplemente sigue sin ella.');
+    }
+  );
+}
+function paymentIcon(label){
+  const l = (label||'').toLowerCase();
+  if (l.includes('nequi')) return '💜';
+  if (l.includes('bancolombia') || l.includes('banco')) return '🏦';
+  if (l.includes('llave')) return '🔑';
+  if (l.includes('daviplata')) return '🔴';
+  if (l.includes('tarjeta') || l.includes('card')) return '💳';
+  if (l.includes('efectivo') || l.includes('cash')) return '💵';
+  return '💳';
+}
+function renderPaymentOptions(){
+  const wrap = document.getElementById('cf-payment-grid');
+  const methods = CONFIG.paymentMethods && CONFIG.paymentMethods.length ? CONFIG.paymentMethods : [{id:'efectivo',label:'Efectivo',isCash:true}];
+  if (!selectedPaymentId || !methods.find(m=>m.id===selectedPaymentId)) selectedPaymentId = methods[0].id;
+  wrap.innerHTML = methods.map(m => {
+    if (m.image && m.fullImage){
+      return `<button onclick="selectPayment('${m.id}')" class="rounded-xl text-center surface overflow-hidden ${m.id===selectedPaymentId ? 'pay-active' : ''}" style="aspect-ratio:1/1;">
+        <img src="${esc(m.image)}" class="w-full h-full object-cover" alt="${esc(m.label)}">
+      </button>`;
+    }
+    return `<button onclick="selectPayment('${m.id}')" class="rounded-xl p-2.5 text-center surface ${m.id===selectedPaymentId ? 'pay-active' : ''}">
+      <div class="text-xl flex items-center justify-center h-10">${m.image ? `<img src="${esc(m.image)}" class="h-10 object-contain">` : paymentIcon(m.label)}</div>
+      <div class="text-[10px] font-semibold mt-1 truncate">${esc(m.label)}</div>
+    </button>`;
+  }).join('');
+}
+function selectPayment(id){ selectedPaymentId = id; renderPaymentOptions(); updatePaymentNote(); }
+function findPaymentMethod(id){
+  const methods = CONFIG.paymentMethods || [];
+  return methods.find(m => m.id === id);
+}
+function updatePaymentNote(){
+  const note = document.getElementById('cf-payment-note');
+  const cashChangeWrap = document.getElementById('cf-cash-change-wrap');
+  const method = findPaymentMethod(selectedPaymentId);
+  cashChangeWrap.classList.toggle('hidden', !method || !method.isCash);
+  if (!method || method.isCash){ note.classList.add('hidden'); note.innerHTML=''; return; }
+  note.classList.remove('hidden');
+  note.innerHTML = `Pagas a <b class="text-white">${esc(method.label)}</b>:
+    <button type="button" onclick="copyAccountNumber(this, '${esc(method.number)}')" class="font-bold brand-text underline decoration-dotted">${esc(method.number)} 📋</button>
+    (toca el número para copiarlo). ${method.note ? esc(method.note) + '. ' : ''}Envía el comprobante por el mismo chat.`;
+}
+
+function copyAccountNumber(btn, number){
+  navigator.clipboard.writeText(number).then(() => {
+    const original = btn.textContent;
+    btn.textContent = '¡Copiado! ✅';
+    setTimeout(() => { btn.textContent = original; }, 1500);
+  });
+}
+
+function renderCart(){
+  const lines = document.getElementById('cart-lines');
+  const empty = document.getElementById('cart-empty');
+  const body = document.getElementById('cart-body');
+  const entries = Object.entries(cart);
+
+  if (entries.length === 0){
+    lines.innerHTML = '';
+    empty.classList.remove('hidden');
+    body.classList.add('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  body.classList.remove('hidden');
+
+  lines.innerHTML = entries.map(([id,qty]) => {
+    const item = findItem(id);
+    if (!item) return '';
+    const note = (cartNotes[id]||'').trim();
+    const jalapeno = item.hasJalapeno ? jalapenoLabel(cartJalapeno[id]) : '';
+    const side = item.hasSideChoice ? sideLabel(cartSide[id]) : '';
+    const gender = item.hasGenderChoice ? genderLabel(cartGender[id]) : '';
+    return `<div class="py-2" style="border-bottom:1px solid var(--border);">
+      <div class="flex items-center justify-between text-sm">
+        <div class="min-w-0">
+          <div class="font-medium truncate">${item.emoji||'🍽️'} ${qty}x ${esc(item.name)}</div>
+          <div class="text-xs muted">${fmt(item.price)} c/u</div>
+          ${jalapeno ? `<div class="text-xs mt-1 brand-text">🌶️ ${esc(jalapeno)}</div>` : ''}
+          ${side ? `<div class="text-xs mt-1 brand-text">🍟 ${esc(side)}</div>` : ''}
+          ${gender ? `<div class="text-xs mt-1 brand-text">🧒 ${esc(gender)}</div>` : ''}
+          ${note ? `<div class="text-xs mt-1 brand-text">✏️ ${esc(note)}</div>` : ''}
+        </div>
+        <div class="flex items-center gap-3 flex-shrink-0">
+          <span class="font-bold brand-text">${fmt(item.price*qty)}</span>
+          <button onclick="trashCartItem('${id}')" class="text-red-400 text-base">🗑️</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  updateCartTotals();
+  updatePaymentNote();
+}
+function packagingEligibleCount(){
+  if (deliveryType === 'dinein') return 0;
+  return Object.entries(cart).reduce((sum, [id, qty]) => {
+    const item = findItem(id);
+    if (!item || !itemNeedsPackaging(item, findItemCategory(id))) return sum;
+    return sum + qty;
+  }, 0);
+}
+function packagingTotal(){ return packagingEligibleCount() * (CONFIG.packagingFee||0); }
+function currentDeliveryFee(){
+  if (deliveryType !== 'delivery' || !deliveryZone) return 0;
+  return deliveryZone === 'urbana' ? (CONFIG.deliveryFeeUrban||0) : (CONFIG.deliveryFeeTown||0);
+}
+function updateCartTotals(){
+  const fee = currentDeliveryFee();
+  const subtotal = cartSubtotal();
+  const packaging = packagingTotal();
+  const packagingRow = document.getElementById('cart-packaging-row');
+  if (packaging > 0){
+    packagingRow.style.display = 'flex';
+    document.getElementById('cart-packaging-label').textContent = `${CONFIG.packagingLabel||'Empaque'} (${packagingEligibleCount()} x ${fmt(CONFIG.packagingFee||0)})`;
+    document.getElementById('cart-packaging').textContent = fmt(packaging);
+  } else {
+    packagingRow.style.display = 'none';
+  }
+  document.getElementById('cart-subtotal').textContent = fmt(subtotal);
+  document.getElementById('cart-delivery').textContent = fee === 0 ? 'Gratis' : fmt(fee);
+  document.getElementById('cart-total').textContent = fmt(subtotal + packaging + fee);
+}
+
+async function getNextOrderNumber(){
+  if (!firebaseEnabled) return null;
+  try {
+    const ref = db.collection('restaurants').doc(RESTAURANT_ID).collection('meta').doc('counters');
+    return await db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      const current = (snap.exists && snap.data().orderNumber) || 0;
+      const next = current + 1;
+      tx.set(ref, { orderNumber: next }, { merge: true });
+      return next;
+    });
+  } catch (err){
+    console.error('No se pudo generar el número de pedido', err);
+    return null;
+  }
+}
+
+async function sendOrderToWhatsApp(){
+  const name = document.getElementById('cf-name').value.trim();
+  const phone = document.getElementById('cf-phone').value.trim();
+  const address = document.getElementById('cf-address').value.trim();
+  const dineInTime = document.getElementById('cf-dinein-time').value;
+  const cashChange = document.getElementById('cf-cash-change').value.trim();
+  const method = findPaymentMethod(selectedPaymentId);
+
+  if (!name){ alert('Por favor ingresa tu nombre.'); return; }
+  if (!phone){ alert('Por favor ingresa tu teléfono.'); return; }
+  if (deliveryType === 'delivery' && !address){ alert('Por favor ingresa la dirección de entrega.'); return; }
+  if (deliveryType === 'delivery' && !deliveryZone){ alert('Por favor selecciona la zona de entrega: zona rural o zona urbana.'); return; }
+  if (deliveryType === 'dinein' && !dineInTime){ alert('Por favor selecciona a qué hora quieres que esté lista tu comida.'); return; }
+  if (method && method.isCash && !cashChange){ alert('Por favor indica con qué billete vas a pagar, para saber cuánto vuelto llevar.'); return; }
+
+  // Abrimos la pestaña YA (todavía dentro del clic del usuario), antes de cualquier
+  // espera async — si esperamos a que termine la consulta a la nube para abrirla,
+  // el navegador la trata como una ventana emergente no solicitada y la bloquea
+  // en silencio (por eso a veces decía "enviado" pero WhatsApp nunca se abría).
+  const waWindow = window.open('', '_blank');
+
+  const sendBtn = document.getElementById('cf-send-btn');
+  sendBtn.disabled = true;
+  const originalBtnText = sendBtn.textContent;
+  sendBtn.textContent = 'Enviando...';
+  const orderNumber = await getNextOrderNumber();
+  sendBtn.disabled = false;
+  sendBtn.textContent = originalBtnText;
+
+  const orderTag = orderNumber ? `#${String(orderNumber).padStart(5,'0')} ` : '';
+
+  const entries = Object.entries(cart);
+  const subtotal = cartSubtotal();
+  const packaging = packagingTotal();
+  const fee = currentDeliveryFee();
+  const total = subtotal + packaging + fee;
+  const divider = '━━━━━━━━━━━━━━';
+  const itemLines = entries.map(([id,qty]) => {
+    const item = findItem(id);
+    if (!item) return '';
+    const note = (cartNotes[id]||'').trim();
+    const jalapeno = item.hasJalapeno ? jalapenoLabel(cartJalapeno[id]) : '';
+    const side = item.hasSideChoice ? sideLabel(cartSide[id]) : '';
+    const gender = item.hasGenderChoice ? genderLabel(cartGender[id]) : '';
+    let line = `• ${qty} × ${item.name} — ${fmt(item.price*qty)}`;
+    if (jalapeno) line += `\n   Picante: ${jalapeno}`;
+    if (side) line += `\n   Acompañamiento: ${side}`;
+    if (gender) line += `\n   Juguete sorpresa para: ${gender}`;
+    if (note) line += `\n   Nota: ${note}`;
+    return line;
+  }).filter(Boolean).join('\n');
+  const paymentLines = (!method || method.isCash)
+    ? `💳 Pago: Contra entrega\n💵 Paga con: ${cashChange}`
+    : `💳 Pago: ${method.label}\n${method.label}: ${method.number}\n_Enviaré el comprobante por este mismo chat._`;
+
+  let msg;
+  if (deliveryType === 'delivery'){
+    msg = `🍔 NUEVO PEDIDO DOMICILIO ${orderTag}\n\n`;
+    msg += `👤 Cliente: ${name}\n`;
+    msg += `📍 Dirección: ${address}\n`;
+    if (deliveryLocationUrl) msg += `📌 Ubicación exacta: ${deliveryLocationUrl}\n`;
+    msg += `${divider}\n`;
+    msg += `🛒 Pedido\n${itemLines}\n`;
+    msg += `${divider}\n`;
+    if (packaging > 0) msg += `🥤 ${CONFIG.packagingLabel||'Caja para llevar'}: ${packagingEligibleCount()} × ${fmt(CONFIG.packagingFee||0)}\n`;
+    msg += `💰 Subtotal: ${fmt(subtotal)}\n`;
+    msg += `🚚 Domicilio (${deliveryZone === 'urbana' ? 'zona urbana' : 'zona rural'}): ${fmt(fee)}\n\n`;
+    msg += `💵 TOTAL: ${fmt(total)}\n\n`;
+    msg += `${divider}\n\n`;
+    msg += `${paymentLines}\n`;
+    msg += `📞 Teléfono:\n${phone}`;
+  } else if (deliveryType === 'dinein'){
+    msg = `🍽️ NUEVO PEDIDO PARA COMER AQUÍ ${orderTag}\n\n`;
+    msg += `👤 Cliente: ${name}\n`;
+    if (phone) msg += `📞 Teléfono: ${phone}\n`;
+    msg += `🕖 Hora deseada: ${dineInTime}\n`;
+    msg += `\n🍔 Pedido\n${itemLines}\n`;
+    msg += `\n${paymentLines}\n`;
+    msg += `\n💰 Total: ${fmt(total)}\n\n`;
+    msg += `🪑 Voy en camino a comer en el restaurante. Sé que no manejan reservas de mesa y espero una disponible si no hay al llegar.`;
+  } else {
+    msg = `🛍️ NUEVO PEDIDO PARA RETIRAR ${orderTag}\n\n`;
+    msg += `👤 Cliente: ${name}\n`;
+    if (phone) msg += `📞 Teléfono: ${phone}\n`;
+    msg += `\n🍔 Pedido\n${itemLines}\n`;
+    if (packaging > 0) msg += `\n🥤 ${CONFIG.packagingLabel||'Caja para llevar'}: ${packagingEligibleCount()} × ${fmt(CONFIG.packagingFee||0)}\n`;
+    msg += `\n${paymentLines}\n`;
+    msg += `\n💰 Total: ${fmt(total)}`;
+  }
+
+  const url = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(msg)}`;
+  if (waWindow){
+    waWindow.location.href = url;
+  } else {
+    window.open(url, '_blank');
+  }
+  document.getElementById('cart-sent-wa-link').href = url;
+
+  cart = {};
+  cartNotes = {};
+  cartJalapeno = {};
+  cartSide = {};
+  cartGender = {};
+  deliveryLocationUrl = '';
+  deliveryZone = null;
+  document.getElementById('cart-body').classList.add('hidden');
+  document.getElementById('cart-sent').classList.remove('hidden');
+  renderMenu();
+}
+
+// ---------- Horario ----------
+function renderHours(){
+  const el = document.getElementById('hours-list');
+  el.innerHTML = (CONFIG.hours||[]).map(h => `
+    <div class="flex justify-between pb-2" style="border-bottom:1px solid var(--border);">
+      <span class="muted">${esc(h.day)}</span>
+      <span class="font-semibold">${esc(h.time)}</span>
+    </div>`).join('');
+}
+
+// ---------- Opinión / sugerencia (vía WhatsApp) ----------
+function sendFeedback(){
+  const msg = `Hola, quiero dejarles mi opinión sobre ${CONFIG.restaurantName}:\n\n`;
+  const url = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank');
+}
+
+// ---------- Compartir / QR ----------
+function openShareModal(){
+  const link = window.location.href;
+  document.getElementById('qr-img').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(link);
+  openModal('share-modal');
+}
+function copyLink(){
+  navigator.clipboard.writeText(window.location.href).then(()=> alert('Link copiado'));
+}
+
+// ---------- Guardar contacto (vCard) ----------
+function downloadVCard(){
+  const vcf = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    `FN:${CONFIG.restaurantName}`,
+    `ORG:${CONFIG.restaurantName}`,
+    `TEL;TYPE=CELL:${CONFIG.phoneTel}`,
+    `NOTE:${CONFIG.tagline}`,
+    'END:VCARD'
+  ].join('\n');
+  const blob = new Blob([vcf], { type: 'text/vcard' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = CONFIG.restaurantName.replace(/\s+/g,'_') + '.vcf';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ---------- Render general ----------
+function renderAll(){
+  applyBrandColor();
+  initHeader();
+  renderTabs();
+  renderMenu();
+  renderHours();
+}
+
+// ============================================
+// PANEL DE ADMINISTRACIÓN
+// ============================================
+function openAdminEntry(){
+  if (firebaseEnabled && auth.currentUser && auth.currentUser.email === CONFIG.ownerEmail && CONFIG.ownerEmail){
+    openAdmin();
+    return;
+  }
+  document.getElementById('admin-login-cloud').classList.toggle('hidden', !firebaseEnabled);
+  document.getElementById('admin-login-local').classList.toggle('hidden', firebaseEnabled);
+  document.getElementById('adm-pin-wrap').classList.toggle('hidden', firebaseEnabled);
+  document.getElementById('admin-login-error').textContent = '';
+  openModal('admin-login-modal');
+}
+
+async function adminLogin(){
+  const errEl = document.getElementById('admin-login-error');
+  errEl.textContent = '';
+  if (firebaseEnabled){
+    const email = document.getElementById('adm-login-email').value.trim();
+    const pass = document.getElementById('adm-login-pass').value;
+    try {
+      await auth.signInWithEmailAndPassword(email, pass);
+      closeModal('admin-login-modal');
+      openAdmin();
+    } catch(err){
+      errEl.textContent = 'Correo o contraseña incorrectos.';
+    }
+  } else {
+    const pin = document.getElementById('adm-login-pin').value;
+    if (pin === (CONFIG.adminPin || '1234')){
+      closeModal('admin-login-modal');
+      openAdmin();
+    } else {
+      errEl.textContent = 'PIN incorrecto.';
+    }
+  }
+}
+
+function adminLogout(){
+  if (firebaseEnabled && auth.currentUser) auth.signOut();
+  closeModal('admin-modal');
+}
+
+function openAdmin(){
+  if (firebaseEnabled && !cloudDataLoaded){
+    alert('Espera un momento, todavía estamos cargando los datos actuales de la nube (para no sobrescribir cambios recientes). Intenta de nuevo en unos segundos.');
+    return;
+  }
+  DRAFT = JSON.parse(JSON.stringify({ config: CONFIG, menu: MENU }));
+  DRAFT.config.schedule = DRAFT.config.schedule || { open: '10:00', close: '23:00', closedDays: [] };
+  DRAFT.config.promo = DRAFT.config.promo || { enabled: false, title: '', desc: '', price: 0, image: '' };
+  document.getElementById('adm-pin-wrap').classList.toggle('hidden', firebaseEnabled);
+  document.getElementById('adm-reset-wrap').classList.toggle('hidden', firebaseEnabled);
+  renderAdminForm();
+  openModal('admin-modal');
+}
+
+function admFactoryReset(){
+  if (!confirm('Esto borra lo guardado en este dispositivo y vuelve a cargar la versión más reciente de la plantilla. ¿Continuar?')) return;
+  localStorage.removeItem(LS_KEY);
+  CONFIG = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+  MENU = JSON.parse(JSON.stringify(DEFAULT_MENU));
+  cart = {};
+  cartNotes = {};
+  cartJalapeno = {};
+  cartSide = {};
+  cartGender = {};
+  closeModal('admin-modal');
+  renderAll();
+}
+
+function renderAdminForm(){
+  const c = DRAFT.config;
+  document.getElementById('adm-name').value = c.restaurantName || '';
+  document.getElementById('adm-tagline').value = c.tagline || '';
+  document.getElementById('adm-hero-desc').value = c.heroDescription || '';
+  document.getElementById('adm-color').value = c.brandColor || '#f5a524';
+  document.getElementById('adm-avatar-emoji').value = c.avatarEmoji || '';
+  document.getElementById('adm-avatar-image').value = c.avatarImage || '';
+  document.getElementById('adm-hero-image').value = c.heroImage || '';
+  document.getElementById('adm-delivery-card-image').value = c.deliveryCardImage || '';
+  document.getElementById('adm-pickup-card-image').value = c.pickupCardImage || '';
+  document.getElementById('adm-dinein-card-image').value = c.dineInCardImage || '';
+  document.getElementById('adm-phone').value = c.phoneTel || '';
+  document.getElementById('adm-whatsapp').value = c.whatsappNumber || '';
+  document.getElementById('adm-address').value = c.address || '';
+  document.getElementById('adm-instagram').value = c.instagramUrl || '';
+  document.getElementById('adm-maps-icon').value = c.mapsIconImage || '';
+  document.getElementById('adm-ig-icon').value = c.igIconImage || '';
+  document.getElementById('adm-delivery-town').value = c.deliveryFeeTown || 0;
+  document.getElementById('adm-delivery-urban').value = c.deliveryFeeUrban || 0;
+  document.getElementById('adm-currency').value = c.currency || '$';
+  document.getElementById('adm-packaging-fee').value = c.packagingFee || 0;
+  document.getElementById('adm-packaging-label').value = c.packagingLabel || 'Caja para llevar';
+  document.getElementById('adm-rating-score').value = c.ratingScore || '';
+  document.getElementById('adm-rating-count').value = c.ratingCount || 0;
+  document.getElementById('adm-sched-open').value = c.schedule.open || '';
+  document.getElementById('adm-sched-close').value = c.schedule.close || '';
+  document.getElementById('adm-promo-enabled').checked = !!c.promo.enabled;
+  document.getElementById('adm-promo-title').value = c.promo.title || '';
+  document.getElementById('adm-promo-desc').value = c.promo.desc || '';
+  document.getElementById('adm-promo-price').value = c.promo.price || 0;
+  document.getElementById('adm-promo-fullimage').checked = !!c.promo.fullImage;
+  document.getElementById('adm-promo-image').value = c.promo.image || '';
+  document.getElementById('adm-kids-banner').value = c.kidsMenuBannerImage || '';
+  c.sideAvailability = c.sideAvailability || { crunch: true, amarillas: true };
+  document.getElementById('adm-side-crunch').checked = c.sideAvailability.crunch !== false;
+  document.getElementById('adm-side-amarillas').checked = c.sideAvailability.amarillas !== false;
+  document.getElementById('adm-agency-name').value = c.agencyName || '';
+  document.getElementById('adm-agency-url').value = c.agencyUrl || '';
+  document.getElementById('adm-pin').value = c.adminPin || '1234';
+
+  [
+    ['adm-name','restaurantName'], ['adm-tagline','tagline'], ['adm-hero-desc','heroDescription'],
+    ['adm-avatar-emoji','avatarEmoji'], ['adm-avatar-image','avatarImage'], ['adm-hero-image','heroImage'],
+    ['adm-delivery-card-image','deliveryCardImage'], ['adm-pickup-card-image','pickupCardImage'],
+    ['adm-dinein-card-image','dineInCardImage'],
+    ['adm-kids-banner','kidsMenuBannerImage'],
+    ['adm-phone','phoneTel'], ['adm-whatsapp','whatsappNumber'], ['adm-address','address'],
+    ['adm-instagram','instagramUrl'], ['adm-maps-icon','mapsIconImage'], ['adm-ig-icon','igIconImage'],
+    ['adm-currency','currency'], ['adm-agency-name','agencyName'],
+    ['adm-agency-url','agencyUrl'], ['adm-pin','adminPin'], ['adm-packaging-label','packagingLabel'],
+    ['adm-rating-score','ratingScore']
+  ].forEach(([elId, field]) => {
+    document.getElementById(elId).oninput = e => { DRAFT.config[field] = e.target.value; };
+  });
+  document.getElementById('adm-color').oninput = e => { DRAFT.config.brandColor = e.target.value; };
+  document.getElementById('adm-delivery-town').oninput = e => { DRAFT.config.deliveryFeeTown = Number(e.target.value)||0; };
+  document.getElementById('adm-delivery-urban').oninput = e => { DRAFT.config.deliveryFeeUrban = Number(e.target.value)||0; };
+  document.getElementById('adm-packaging-fee').oninput = e => { DRAFT.config.packagingFee = Number(e.target.value)||0; };
+  document.getElementById('adm-rating-count').oninput = e => { DRAFT.config.ratingCount = Number(e.target.value)||0; };
+  document.getElementById('adm-sched-open').oninput = e => { DRAFT.config.schedule.open = e.target.value; };
+  document.getElementById('adm-sched-close').oninput = e => { DRAFT.config.schedule.close = e.target.value; };
+  document.getElementById('adm-promo-enabled').onchange = e => { DRAFT.config.promo.enabled = e.target.checked; };
+  document.getElementById('adm-promo-fullimage').onchange = e => { DRAFT.config.promo.fullImage = e.target.checked; };
+  document.getElementById('adm-promo-title').oninput = e => { DRAFT.config.promo.title = e.target.value; };
+  document.getElementById('adm-promo-desc').oninput = e => { DRAFT.config.promo.desc = e.target.value; };
+  document.getElementById('adm-promo-price').oninput = e => { DRAFT.config.promo.price = Number(e.target.value)||0; };
+  document.getElementById('adm-promo-image').oninput = e => { DRAFT.config.promo.image = e.target.value; };
+  document.getElementById('adm-side-crunch').onchange = e => { DRAFT.config.sideAvailability.crunch = e.target.checked; };
+  document.getElementById('adm-side-amarillas').onchange = e => { DRAFT.config.sideAvailability.amarillas = e.target.checked; };
+
+  renderAdminClosedDays();
+  renderAdminHours();
+  renderAdminPayments();
+  renderAdminMenu();
+}
+
+// ----- Días cerrados -----
+function renderAdminClosedDays(){
+  const wrap = document.getElementById('adm-closed-days');
+  const closed = DRAFT.config.schedule.closedDays || [];
+  wrap.innerHTML = DAY_LABELS.map((label, idx) => `
+    <div class="day-toggle ${closed.includes(idx) ? 'off' : ''}" data-day="${idx}">${label}</div>
+  `).join('');
+  wrap.querySelectorAll('[data-day]').forEach(el => {
+    el.onclick = () => {
+      const day = Number(el.dataset.day);
+      const list = DRAFT.config.schedule.closedDays || (DRAFT.config.schedule.closedDays = []);
+      const pos = list.indexOf(day);
+      if (pos >= 0) list.splice(pos,1); else list.push(day);
+      renderAdminClosedDays();
+    };
+  });
+}
+
+// ----- Horarios (texto libre) -----
+function renderAdminHours(){
+  const wrap = document.getElementById('adm-hours-list');
+  wrap.innerHTML = (DRAFT.config.hours||[]).map((h,idx) => `
+    <div class="flex gap-2 items-center">
+      <input value="${esc(h.day)}" placeholder="Día" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" data-hidx="${idx}" data-hfield="day">
+      <input value="${esc(h.time)}" placeholder="Horario" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" data-hidx="${idx}" data-hfield="time">
+      <button onclick="admRemoveHour(${idx})" class="text-red-400 text-lg px-1">✕</button>
+    </div>`).join('') || '<p class="text-xs text-gray-400">Sin horarios aún.</p>';
+  wrap.querySelectorAll('input').forEach(inp => {
+    inp.oninput = e => { DRAFT.config.hours[Number(e.target.dataset.hidx)][e.target.dataset.hfield] = e.target.value; };
+  });
+}
+function admAddHour(){
+  DRAFT.config.hours = DRAFT.config.hours || [];
+  DRAFT.config.hours.push({ day: 'Nuevo día', time: 'Horario' });
+  renderAdminHours();
+}
+function admRemoveHour(idx){ DRAFT.config.hours.splice(idx,1); renderAdminHours(); }
+
+// ----- Métodos de pago -----
+function renderAdminPayments(){
+  const wrap = document.getElementById('adm-payments-list');
+  wrap.innerHTML = (DRAFT.config.paymentMethods||[]).map((m,idx) => `
+    <div class="border border-gray-100 rounded-xl p-3 space-y-2">
+      <div class="flex gap-2">
+        <input value="${esc(m.label)}" placeholder="Nombre (ej. Nequi)" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm" data-pidx="${idx}" data-pfield="label">
+        <button onclick="admRemovePayment(${idx})" class="text-red-400 text-lg px-1">✕</button>
+      </div>
+      <input value="${esc(m.image||'')}" placeholder="URL del logo/ícono (opcional)" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm" data-pidx="${idx}" data-pfield="image">
+      <label class="flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+        <input type="checkbox" ${m.fullImage ? 'checked' : ''} style="width:auto;" data-pidx="${idx}" data-pboolfield="fullImage">
+        La foto ya incluye el nombre (ocupar toda la casilla, sin repetir el texto)
+      </label>
+      ${m.isCash ? '' : `
+      <input value="${esc(m.number)}" placeholder="Número / cuenta" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm" data-pidx="${idx}" data-pfield="number">
+      <input value="${esc(m.note||'')}" placeholder="Nota adicional (opcional)" class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm" data-pidx="${idx}" data-pfield="note">
+      `}
+    </div>`).join('') || '<p class="text-xs text-gray-400">Sin métodos de pago aún.</p>';
+  wrap.querySelectorAll('input[data-pfield]').forEach(inp => {
+    inp.oninput = e => { DRAFT.config.paymentMethods[Number(e.target.dataset.pidx)][e.target.dataset.pfield] = e.target.value; };
+  });
+  wrap.querySelectorAll('input[data-pboolfield]').forEach(inp => {
+    inp.onchange = e => { DRAFT.config.paymentMethods[Number(e.target.dataset.pidx)][e.target.dataset.pboolfield] = e.target.checked; };
+  });
+}
+function admAddPayment(){
+  DRAFT.config.paymentMethods = DRAFT.config.paymentMethods || [];
+  DRAFT.config.paymentMethods.push({ id: newId(), label: 'Nuevo método', number: '', note: '', isCash: false });
+  renderAdminPayments();
+}
+function admRemovePayment(idx){ DRAFT.config.paymentMethods.splice(idx,1); renderAdminPayments(); }
+
+// ----- Menú (categorías y productos) -----
+function renderAdminMenu(){
+  const wrap = document.getElementById('adm-menu-list');
+  wrap.innerHTML = DRAFT.menu.map((catObj, catIdx) => `
+    <div class="border border-gray-100 rounded-2xl p-3" data-cat-block="${esc(catObj.name)}">
+      <div class="flex items-center gap-2 mb-2">
+        <button data-catup="${catIdx}" title="Mover arriba" class="text-gray-400 text-sm px-1">▲</button>
+        <button data-catdown="${catIdx}" title="Mover abajo" class="text-gray-400 text-sm px-1">▼</button>
+        <input value="${esc(catObj.name)}" class="flex-1 font-semibold text-sm border border-gray-200 rounded-xl px-3 py-1.5" data-catrename="${catIdx}">
+        <button data-catdelete="${catIdx}" class="text-red-400 text-sm px-1">✕ Eliminar categoría</button>
+      </div>
+      <div class="space-y-2">
+        ${catObj.items.map((item, idx) => `
+          <div class="bg-gray-50 rounded-xl p-2 space-y-1.5">
+            <div class="flex gap-2">
+              <input value="${esc(item.name)}" placeholder="Nombre del producto" class="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs" data-catidx="${catIdx}" data-idx="${idx}" data-field="name">
+              <input value="${item.price}" type="number" min="0" step="500" placeholder="Precio" class="w-24 border border-gray-200 rounded-lg px-2 py-1.5 text-xs" data-catidx="${catIdx}" data-idx="${idx}" data-field="price">
+              <button data-itemdelete="${catIdx}::${idx}" class="text-red-400 text-sm px-1">✕</button>
+            </div>
+            <textarea placeholder="Descripción / ingredientes" class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-xs" rows="2" data-catidx="${catIdx}" data-idx="${idx}" data-field="desc">${esc(item.desc)}</textarea>
+            <div class="flex gap-2">
+              <input value="${esc(item.emoji||'')}" placeholder="Emoji" maxlength="4" class="w-16 border border-gray-200 rounded-lg px-2 py-1.5 text-xs" data-catidx="${catIdx}" data-idx="${idx}" data-field="emoji">
+              <input value="${esc(item.image||'')}" placeholder="URL de foto (opcional, reemplaza el emoji)" class="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs" data-catidx="${catIdx}" data-idx="${idx}" data-field="image">
+            </div>
+            <label class="flex items-center gap-1.5 text-xs font-semibold ${item.soldOut ? 'text-red-500' : 'text-gray-500'}">
+              <input type="checkbox" ${item.soldOut ? 'checked' : ''} style="width:auto;" data-catidx="${catIdx}" data-idx="${idx}" data-boolfield="soldOut">
+              🚫 Agotado (los clientes no podrán pedirlo)
+            </label>
+            <label class="flex items-center gap-1.5 text-xs font-semibold ${item.comingSoon ? 'text-sky-500' : 'text-gray-500'}">
+              <input type="checkbox" ${item.comingSoon ? 'checked' : ''} style="width:auto;" data-catidx="${catIdx}" data-idx="${idx}" data-boolfield="comingSoon">
+              🔜 Próximamente (aún no se puede pedir)
+            </label>
+            <label class="flex items-center gap-1.5 text-xs font-semibold ${item.hasJalapeno ? 'text-amber-500' : 'text-gray-500'}">
+              <input type="checkbox" ${item.hasJalapeno ? 'checked' : ''} style="width:auto;" data-catidx="${catIdx}" data-idx="${idx}" data-boolfield="hasJalapeno">
+              🌶️ Ofrece elegir picante (con / sin / aparte)
+            </label>
+            <label class="flex items-center gap-1.5 text-xs font-semibold ${item.hasSideChoice ? 'text-amber-500' : 'text-gray-500'}">
+              <input type="checkbox" ${item.hasSideChoice ? 'checked' : ''} style="width:auto;" data-catidx="${catIdx}" data-idx="${idx}" data-boolfield="hasSideChoice">
+              🍟 Ofrece elegir acompañamiento (papas Crunch / Amarillas)
+            </label>
+            <label class="flex items-center gap-1.5 text-xs font-semibold ${item.hasGenderChoice ? 'text-amber-500' : 'text-gray-500'}">
+              <input type="checkbox" ${item.hasGenderChoice ? 'checked' : ''} style="width:auto;" data-catidx="${catIdx}" data-idx="${idx}" data-boolfield="hasGenderChoice">
+              🧒 Ofrece elegir juguete sorpresa (niño / niña)
+            </label>
+          </div>
+        `).join('')}
+      </div>
+      <button data-additem="${catIdx}" class="mt-2 text-xs font-semibold brand-text">+ Agregar producto</button>
+    </div>
+  `).join('') || '<p class="text-xs text-gray-400">Aún no hay categorías. Agrega la primera abajo.</p>';
+
+  wrap.querySelectorAll('input[data-field], textarea[data-field]').forEach(inp => {
+    inp.oninput = e => {
+      const catIdx = Number(e.target.dataset.catidx), idx = Number(e.target.dataset.idx), field = e.target.dataset.field;
+      const val = field === 'price' ? (Number(e.target.value)||0) : e.target.value;
+      DRAFT.menu[catIdx].items[idx][field] = val;
+    };
+  });
+  wrap.querySelectorAll('input[data-boolfield]').forEach(inp => {
+    inp.onchange = e => {
+      const catIdx = Number(e.target.dataset.catidx), idx = Number(e.target.dataset.idx), field = e.target.dataset.boolfield;
+      DRAFT.menu[catIdx].items[idx][field] = e.target.checked;
+      const activeColor = field === 'comingSoon' ? 'text-sky-500' : (field === 'hasJalapeno' || field === 'hasSideChoice' || field === 'hasGenderChoice') ? 'text-amber-500' : 'text-red-500';
+      const label = e.target.closest('label');
+      label.classList.toggle(activeColor, e.target.checked);
+      label.classList.toggle('text-gray-500', !e.target.checked);
+    };
+  });
+  wrap.querySelectorAll('input[data-catrename]').forEach(inp => {
+    inp.onchange = e => admRenameCategory(Number(e.target.dataset.catrename), e.target.value.trim());
+  });
+  wrap.querySelectorAll('[data-catdelete]').forEach(btn => {
+    btn.onclick = () => admRemoveCategory(Number(btn.dataset.catdelete));
+  });
+  wrap.querySelectorAll('[data-catup]').forEach(btn => {
+    btn.onclick = () => admMoveCategory(Number(btn.dataset.catup), -1);
+  });
+  wrap.querySelectorAll('[data-catdown]').forEach(btn => {
+    btn.onclick = () => admMoveCategory(Number(btn.dataset.catdown), 1);
+  });
+  wrap.querySelectorAll('[data-itemdelete]').forEach(btn => {
+    btn.onclick = () => { const [catIdx, idx] = btn.dataset.itemdelete.split('::').map(Number); admRemoveItem(catIdx, idx); };
+  });
+  wrap.querySelectorAll('[data-additem]').forEach(btn => {
+    btn.onclick = () => admAddItem(Number(btn.dataset.additem));
+  });
+}
+
+function admAddCategory(){
+  const input = document.getElementById('adm-new-cat');
+  const name = input.value.trim();
+  if (!name){ return; }
+  if (DRAFT.menu.some(c => c.name === name)){ alert('Ya existe una categoría con ese nombre.'); return; }
+  DRAFT.menu.push({ name, items: [] });
+  input.value = '';
+  renderAdminMenu();
+}
+function admRenameCategory(catIdx, newName){
+  if (!newName || newName === DRAFT.menu[catIdx].name){ renderAdminMenu(); return; }
+  if (DRAFT.menu.some((c,i) => c.name === newName && i !== catIdx)){ alert('Ya existe una categoría con ese nombre.'); renderAdminMenu(); return; }
+  DRAFT.menu[catIdx].name = newName;
+  renderAdminMenu();
+}
+function admRemoveCategory(catIdx){
+  if (!confirm(`¿Eliminar la categoría "${DRAFT.menu[catIdx].name}" y todos sus productos?`)) return;
+  DRAFT.menu.splice(catIdx,1);
+  renderAdminMenu();
+}
+function admMoveCategory(catIdx, dir){
+  const j = catIdx + dir;
+  if (j < 0 || j >= DRAFT.menu.length) return;
+  [DRAFT.menu[catIdx], DRAFT.menu[j]] = [DRAFT.menu[j], DRAFT.menu[catIdx]];
+  renderAdminMenu();
+}
+function admAddItem(catIdx){
+  DRAFT.menu[catIdx].items.push({ id: newId(), name: 'Nuevo producto', desc: '', price: 0, emoji: '🍽️', bg: '#242428', image: '', soldOut: false, comingSoon: false });
+  renderAdminMenu();
+}
+function admRemoveItem(catIdx, idx){
+  DRAFT.menu[catIdx].items.splice(idx,1);
+  renderAdminMenu();
+}
+
+// ----- Guardar -----
+function showAdminMsg(text, isError){
+  const el = document.getElementById('admin-msg');
+  el.textContent = text;
+  el.className = 'text-xs mt-3 h-4 ' + (isError ? 'text-red-500' : 'text-green-600');
+}
+
+async function saveAdmin(){
+  CONFIG = JSON.parse(JSON.stringify(DRAFT.config));
+  MENU = JSON.parse(JSON.stringify(DRAFT.menu));
+  cart = {};
+  cartNotes = {};
+  cartJalapeno = {};
+  cartSide = {};
+  cartGender = {};
+  renderAll();
+
+  if (firebaseEnabled){
+    try {
+      await db.collection('restaurants').doc(RESTAURANT_ID).set({ config: CONFIG, menu: MENU }, { merge: false });
+      showAdminMsg('✅ Cambios guardados. Ya son visibles para todos.');
+    } catch(err){
+      showAdminMsg('⚠️ No se pudo guardar en la nube: ' + err.message, true);
+    }
+  } else {
+    localStorage.setItem(LS_KEY, JSON.stringify({ config: CONFIG, menu: MENU }));
+    showAdminMsg('✅ Guardado en este dispositivo (modo demo).');
+  }
+}
+
+// ============================================
+// Suscripción en vivo a Firebase (si está configurado)
+// ============================================
+if (firebaseEnabled){
+  db.collection('restaurants').doc(RESTAURANT_ID).onSnapshot(doc => {
+    cloudDataLoaded = true;
+    const adminOpen = !document.getElementById('admin-modal').classList.contains('hidden');
+    if (adminOpen) return; // no pisar lo que el dueño está editando
+    if (doc.exists){
+      const data = doc.data();
+      if (data.config) CONFIG = Object.assign({}, DEFAULT_CONFIG, data.config);
+      if (data.menu) MENU = normalizeMenu(data.menu);
+    }
+    renderAll();
+  }, err => {
+    console.error('Firebase onSnapshot error', err);
+    cloudDataLoaded = true;
+    renderAll();
+  });
+} else {
+  renderAll();
+}
+</script>
+
+</body>
+</html>
